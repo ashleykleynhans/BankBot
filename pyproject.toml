@@ -4,28 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bankbot"
-version = "0.4.3"
+version = "0.4.4"
 description = "BankBot - Parse and query your bank statements with a local AI"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "pdfplumber>=0.11.10",
+    "pdfplumber>=0.11.11",
     # pymupdf 2.x hard-depends on onnxruntime, which has no Python 3.15 wheels yet
     "pymupdf>=1.28.2,<2.0",
     "pytesseract>=0.3.13",
     "pillow>=13.0.0",
-    "watchdog>=7.1.0",
-    "openai>=3.51.0",
+    "watchdog>=7.1.1",
+    "openai>=3.66.0",
     "rich>=15.0.0",
-    "pyyaml>=6.0.3",
-    "fastapi>=0.163.1",
-    "uvicorn[standard]>=0.54.0",
-    "httpx>=0.28.1",
+    "pyyaml>=6.0.4",
+    "fastapi>=0.166.0",
+    "uvicorn[standard]>=0.56.0",
+    "httpx>=0.29.0",
 ]
 
 [project.optional-dependencies]
 test = [
-    "httpx2>=2.16.2",
+    "httpx2>=2.18.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
 ]
