@@ -6,6 +6,9 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [svelte(), tailwindcss()],
   server: {
+    // Keep the origin stable: the API only accepts WebSocket connections from
+    // the allow-listed origins, so silently moving to 5174 breaks chat.
+    strictPort: true,
     proxy: {
       '/api': {
         target: 'http://localhost:8000',
