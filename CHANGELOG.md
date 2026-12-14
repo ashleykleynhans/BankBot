@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-14
+
+### Fixed
+
+- Recurring payment detection now normalizes bank description variants,
+  tolerates occasional missing statement months, and separates credits from
+  debits, so active payments such as AON, Capital Legacy, Cartrack, CPS
+  Security, Dog Parlour, and Garden Service appear correctly
+- Forecast tab shows all active recurring payments and hides stopped ones
+
 ## [0.5.1] - 2026-12-14
 
 ### Changed
