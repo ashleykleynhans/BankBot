@@ -307,17 +307,38 @@ class Database:
             ).fetchall()
             return [dict(row) for row in rows]
 
-    def get_category_summary(self) -> list[dict]:
-        """Get spending summary by category."""
+    @staticmethod
+    def _date_filter(
+        start_date: str | None,
+        end_date: str | None,
+    ) -> tuple[str, tuple]:
+        """Build a WHERE clause fragment for an optional date range."""
+        if start_date and end_date:
+            return "WHERE date BETWEEN ? AND ?", (start_date, end_date)
+        if start_date:
+            return "WHERE date >= ?", (start_date,)
+        if end_date:
+            return "WHERE date <= ?", (end_date,)
+        return "", ()
+
+    def get_category_summary(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> list[dict]:
+        """Get spending summary by category, optionally within a date range."""
+        where, params = self._date_filter(start_date, end_date)
         with self._get_connection() as conn:
             rows = conn.execute(
-                """SELECT category,
-                          COUNT(*) as count,
-                          SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END) as total_debits,
-                          SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END) as total_credits
-                   FROM transactions
-                   GROUP BY category
-                   ORDER BY total_debits DESC"""
+                f"""SELECT category,
+                           COUNT(*) as count,
+                           SUM(CASE WHEN transaction_type = 'debit' THEN amount ELSE 0 END) as total_debits,
+                           SUM(CASE WHEN transaction_type = 'credit' THEN amount ELSE 0 END) as total_credits
+                    FROM transactions
+                    {where}
+                    GROUP BY category
+                    ORDER BY total_debits DESC""",
+                params,
             ).fetchall()
             return [dict(row) for row in rows]
 
@@ -329,26 +350,54 @@ class Database:
             ).fetchall()
             return [row["category"] for row in rows]
 
-    def get_stats(self) -> dict:
-        """Get database statistics."""
+    def get_stats(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict:
+        """Get database statistics, optionally scoped to a date range."""
+        where, params = self._date_filter(start_date, end_date)
+        # Narrower clause for the debit/credit sums, which also filter on type
+        type_where = f"{where} AND transaction_type = ?" if where else "WHERE transaction_type = ?"
         with self._get_connection() as conn:
             stats = {}
-            stats["total_statements"] = conn.execute(
-                "SELECT COUNT(*) FROM statements"
-            ).fetchone()[0]
+            if where:
+                stats["total_statements"] = conn.execute(
+                    f"SELECT COUNT(DISTINCT statement_id) FROM transactions {where}",
+                    params,
+                ).fetchone()[0]
+            else:
+                stats["total_statements"] = conn.execute(
+                    "SELECT COUNT(*) FROM statements"
+                ).fetchone()[0]
             stats["total_transactions"] = conn.execute(
-                "SELECT COUNT(*) FROM transactions"
+                f"SELECT COUNT(*) FROM transactions {where}",
+                params,
             ).fetchone()[0]
             stats["total_debits"] = conn.execute(
-                "SELECT SUM(amount) FROM transactions WHERE transaction_type = 'debit'"
+                f"SELECT SUM(amount) FROM transactions {type_where}",
+                (*params, "debit"),
             ).fetchone()[0] or 0
             stats["total_credits"] = conn.execute(
-                "SELECT SUM(amount) FROM transactions WHERE transaction_type = 'credit'"
+                f"SELECT SUM(amount) FROM transactions {type_where}",
+                (*params, "credit"),
             ).fetchone()[0] or 0
             stats["categories_count"] = conn.execute(
-                "SELECT COUNT(DISTINCT category) FROM transactions"
+                f"SELECT COUNT(DISTINCT category) FROM transactions {where}",
+                params,
             ).fetchone()[0]
             return stats
+
+    def get_transaction_months(self) -> list[str]:
+        """Get the distinct months (YYYY-MM) that contain transactions, newest first."""
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """SELECT DISTINCT substr(date, 1, 7) AS month
+                   FROM transactions
+                   WHERE date IS NOT NULL
+                   ORDER BY month DESC"""
+            ).fetchall()
+            return [row["month"] for row in rows]
 
     def get_all_statements(self) -> list[dict]:
         """Get all statements ordered by date descending."""

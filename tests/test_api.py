@@ -122,6 +122,20 @@ class TestStatsEndpoints:
         # None should be filtered out
         assert None not in data["categories"]
 
+    def test_get_stats_with_date_range(self, client, mock_db):
+        """Test statistics scoped to a month."""
+        response = client.get(
+            "/api/v1/stats?start_date=2025-01-01&end_date=2025-01-31"
+        )
+        assert response.status_code == 200
+        mock_db.get_stats.assert_called_once_with("2025-01-01", "2025-01-31")
+
+    def test_get_stats_without_date_range(self, client, mock_db):
+        """Test unscoped statistics pass no date bounds."""
+        response = client.get("/api/v1/stats")
+        assert response.status_code == 200
+        mock_db.get_stats.assert_called_once_with(None, None)
+
     def test_category_summary(self, client):
         """Test category spending summary."""
         response = client.get("/api/v1/categories/summary")
@@ -130,6 +144,31 @@ class TestStatsEndpoints:
         assert len(data["categories"]) == 2
         assert data["categories"][0]["category"] == "groceries"
         assert data["categories"][0]["count"] == 20
+
+    def test_category_summary_with_date_range(self, client, mock_db):
+        """Test category summary scoped to a month."""
+        response = client.get(
+            "/api/v1/categories/summary?start_date=2025-01-01&end_date=2025-01-31"
+        )
+        assert response.status_code == 200
+        mock_db.get_category_summary.assert_called_once_with(
+            "2025-01-01", "2025-01-31"
+        )
+
+    def test_category_summary_without_date_range(self, client, mock_db):
+        """Test unscoped category summary passes no date bounds."""
+        response = client.get("/api/v1/categories/summary")
+        assert response.status_code == 200
+        mock_db.get_category_summary.assert_called_once_with(None, None)
+
+    def test_list_months(self, client, mock_db):
+        """Test listing the months that contain transactions."""
+        mock_db.get_transaction_months.return_value = ["2025-02", "2025-01"]
+
+        response = client.get("/api/v1/months")
+
+        assert response.status_code == 200
+        assert response.json() == {"months": ["2025-02", "2025-01"]}
 
 
 class TestMissingDatabase:

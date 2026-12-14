@@ -320,6 +320,66 @@ class TestAggregations:
         assert stats["total_credits"] == 10000.00
         assert stats["categories_count"] == 3
 
+    def test_get_stats_date_range(self, db_with_data):
+        """Test stats scoped to a full date range."""
+        stats = db_with_data.get_stats("2025-01-16", "2025-01-31")
+        assert stats["total_statements"] == 1
+        assert stats["total_transactions"] == 2
+        assert stats["total_debits"] == 800.00
+        assert stats["total_credits"] == 10000.00
+        assert stats["categories_count"] == 2
+
+    def test_get_stats_start_date_only(self, db_with_data):
+        """Test stats scoped to a start date only."""
+        stats = db_with_data.get_stats(start_date="2025-01-16")
+        assert stats["total_transactions"] == 2
+
+    def test_get_stats_end_date_only(self, db_with_data):
+        """Test stats scoped to an end date only."""
+        stats = db_with_data.get_stats(end_date="2025-01-16")
+        assert stats["total_transactions"] == 2
+
+    def test_get_stats_empty_range(self, db_with_data):
+        """Test stats for a range with no transactions."""
+        stats = db_with_data.get_stats("2025-02-01", "2025-02-28")
+        assert stats["total_statements"] == 0
+        assert stats["total_transactions"] == 0
+        assert stats["total_debits"] == 0
+        assert stats["total_credits"] == 0
+        assert stats["categories_count"] == 0
+
+    def test_get_category_summary_date_range(self, db_with_data):
+        """Test category summary scoped to a date range."""
+        summary = db_with_data.get_category_summary("2025-01-16", "2025-01-31")
+        assert len(summary) == 2
+        categories = {item["category"] for item in summary}
+        assert categories == {"salary", "fuel"}
+
+    def test_get_category_summary_start_date_only(self, db_with_data):
+        """Test category summary scoped to a start date only."""
+        summary = db_with_data.get_category_summary(start_date="2025-01-17")
+        assert len(summary) == 1
+        assert summary[0]["category"] == "fuel"
+
+    def test_get_category_summary_end_date_only(self, db_with_data):
+        """Test category summary scoped to an end date only."""
+        summary = db_with_data.get_category_summary(end_date="2025-01-15")
+        assert len(summary) == 1
+        assert summary[0]["category"] == "groceries"
+
+    def test_get_transaction_months(self, db_with_data):
+        """Test listing the months that contain transactions."""
+        stmt_id = db_with_data.get_all_statements()[0]["id"]
+        db_with_data.insert_transaction(
+            stmt_id, "2025-02-03", "February purchase", 50.00, transaction_type="debit"
+        )
+
+        assert db_with_data.get_transaction_months() == ["2025-02", "2025-01"]
+
+    def test_get_transaction_months_empty(self, db):
+        """Test listing months when there are no transactions."""
+        assert db.get_transaction_months() == []
+
 
 class TestStatementQueries:
     """Tests for statement query methods."""

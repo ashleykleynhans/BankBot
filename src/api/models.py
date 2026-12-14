@@ -68,6 +68,12 @@ class CategoriesListResponse(BaseModel):
     categories: list[str]
 
 
+class MonthsListResponse(BaseModel):
+    """Response for list of months containing transactions."""
+
+    months: list[str]
+
+
 class ChatMessage(BaseModel):
     """Incoming chat message."""
 

@@ -28,10 +28,14 @@ async function fetchJSON(url, options = {}) {
 }
 
 /**
- * Get database statistics.
+ * Get database statistics, optionally scoped to a date range.
  */
-export async function getStats() {
-  return fetchJSON(`${BASE_URL}/stats`);
+export async function getStats(startDate = null, endDate = null) {
+  const params = new URLSearchParams();
+  if (startDate) params.append('start_date', startDate);
+  if (endDate) params.append('end_date', endDate);
+  const query = params.toString();
+  return fetchJSON(`${BASE_URL}/stats${query ? `?${query}` : ''}`);
 }
 
 /**
@@ -56,10 +60,21 @@ export async function getCategories() {
 }
 
 /**
- * Get category spending summary.
+ * Get category spending summary, optionally scoped to a date range.
  */
-export async function getCategorySummary() {
-  return fetchJSON(`${BASE_URL}/categories/summary`);
+export async function getCategorySummary(startDate = null, endDate = null) {
+  const params = new URLSearchParams();
+  if (startDate) params.append('start_date', startDate);
+  if (endDate) params.append('end_date', endDate);
+  const query = params.toString();
+  return fetchJSON(`${BASE_URL}/categories/summary${query ? `?${query}` : ''}`);
+}
+
+/**
+ * Get the months (YYYY-MM) that contain transactions, newest first.
+ */
+export async function getTransactionMonths() {
+  return fetchJSON(`${BASE_URL}/months`);
 }
 
 /**

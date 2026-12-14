@@ -1,25 +1,71 @@
 <script>
   import { onMount } from 'svelte';
-  import { getStats, getCategorySummary } from '../lib/api.js';
+  import { getStats, getCategorySummary, getTransactionMonths } from '../lib/api.js';
   import { formatCurrency, currentPage, filterCategory, filterSource } from '../lib/stores.js';
   import CategoryChart from './CategoryChart.svelte';
 
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  let months = [];
+  let selectedMonth = '';
   let stats = null;
   let categorySummary = null;
   let loading = true;
   let error = null;
 
-  onMount(async () => {
+  function formatMonth(month) {
+    const [year, monthNumber] = month.split('-');
+    return `${monthNames[parseInt(monthNumber, 10) - 1]} ${year}`;
+  }
+
+  function monthDateRange(month) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const lastDay = new Date(year, monthNumber, 0).getDate();
+    return {
+      start: `${month}-01`,
+      end: `${month}-${lastDay.toString().padStart(2, '0')}`,
+    };
+  }
+
+  async function loadData() {
+    loading = true;
+    error = null;
     try {
-      [stats, categorySummary] = await Promise.all([
-        getStats(),
-        getCategorySummary(),
-      ]);
+      if (selectedMonth) {
+        const { start, end } = monthDateRange(selectedMonth);
+        [stats, categorySummary] = await Promise.all([
+          getStats(start, end),
+          getCategorySummary(start, end),
+        ]);
+      } else {
+        [stats, categorySummary] = await Promise.all([
+          getStats(),
+          getCategorySummary(),
+        ]);
+      }
     } catch (err) {
       error = err.message;
     } finally {
       loading = false;
     }
+  }
+
+  onMount(async () => {
+    try {
+      const result = await getTransactionMonths();
+      months = result.months || [];
+      if (months.length > 0) {
+        selectedMonth = months[0];
+      }
+    } catch (err) {
+      error = err.message;
+      loading = false;
+      return;
+    }
+    await loadData();
   });
 
   function handleCategorySelect(event) {
@@ -31,7 +77,26 @@
 </script>
 
 <div class="p-6 h-full overflow-y-auto">
-  <h1 class="text-2xl font-bold mb-6 text-gray-800 dark:text-gray-100">Dashboard</h1>
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+    <h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100">Dashboard</h1>
+
+    {#if months.length > 0}
+      <div class="flex items-center gap-2">
+        <label for="dashboard-month" class="text-sm text-gray-500 dark:text-gray-400">Month</label>
+        <select
+          id="dashboard-month"
+          bind:value={selectedMonth}
+          on:change={loadData}
+          disabled={loading}
+          class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+        >
+          {#each months as month}
+            <option value={month}>{formatMonth(month)}</option>
+          {/each}
+        </select>
+      </div>
+    {/if}
+  </div>
 
   {#if loading}
     <div class="flex items-center justify-center h-64">
