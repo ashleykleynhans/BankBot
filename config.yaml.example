@@ -30,6 +30,7 @@ paths:
 categories:
   - airtime
   - cellphone
+  - clothing
   - deposit
   - dog_parlour
   - domestic_worker
@@ -45,8 +46,9 @@ categories:
   - garden_service
   - geo_payment
   - groceries
-  - gymnastics_lessons
+  - hair_salon
   - hardware
+  - home_loan
   - home_maintenance
   - import_duties
   - insurance
@@ -63,7 +65,6 @@ categories:
   - plumbing
   - restaurants
   - reversal
-  - rugby_lessons
   - salary
   - savings
   - security
@@ -94,18 +95,9 @@ classification_rules:
   "Credit Card": transfer
 
   # Investec-specific
-  "CHANEL SAVINGS": savings
   "CURRENT ACCOUNT": transfer
-  "HYLTON PAYMENT": eft_payment
-  "KEANU KARATE LESSONS": eft_payment
-  "KEANU PAYMENT": eft_payment
-  "KEANU PHOTOS": eft_payment
-  "KEANU SAVINGS": savings
-  "Keanu Tiny Tacklers": rugby_lessons
-  "LITTLE READERS": education
   "Payshapid": eft_payment
   "POINTS-TO-CASH": other
-  "Tots In Teams": eft_payment
 
   # Withdrawals
   "ATM Cash": withdrawal
@@ -125,7 +117,6 @@ classification_rules:
   "Paypal Withdrawal Fee": fees
 
   # Deposits
-  "C SMITH": deposit
   "Credit/Deposit": deposit
   "Credit Voucher": deposit
   "FNB App Payment From": deposit
@@ -147,6 +138,14 @@ classification_rules:
   "MTN": cellphone
   "Telkom": cellphone
   "Vodacom": cellphone
+
+  # Clothing
+  "BASH": clothing
+  "BON BONS COUTURE": clothing
+  "EXACT": clothing
+  "FASHION EXPRESS": clothing
+  "H&M": clothing
+  "V012-EDGE": clothing
 
   # Dog Parlour
   "Dog Parlour": dog_parlour
@@ -178,10 +177,12 @@ classification_rules:
   "Chicken Licken": fast_food
   "Domino's": fast_food
   "Fishaways": fast_food
+  "FORK YEAH": fast_food
   "Holiday Inn Roadhou": fast_food
   "KFC": fast_food
   "Kota Joe": fast_food
   "Mcd": fast_food
+  "MOCHACHOS": fast_food
   "Nandos": fast_food
   "Ola At Rietvlei": fast_food
   "Pizza Hut": fast_food
@@ -215,9 +216,6 @@ classification_rules:
   "Spar": groceries
   "Woolworths": groceries
 
-  # Gymnastics Lessons
-  "Tiny Twisters": gymnastics_lessons
-
   # Hair Salon
   "HAIR STUDIO": hair_salon
   "Haircut": hair_salon
@@ -232,7 +230,6 @@ classification_rules:
   "Electrician": home_maintenance
   "Garage Repairs": home_maintenance
   "Immaque-Pools": home_maintenance
-  "Percy Fence": home_maintenance
   "Plumber": home_maintenance
   "Roof Repair": home_maintenance
   "Swimart": home_maintenance
@@ -275,9 +272,17 @@ classification_rules:
   "Lotto": lotto
   "Powerball": lotto
 
+  # Parking
+  "Acsa": parking
+  "ADMYT PARKING": parking
+  "Mall Of The South": parking
+  "Parking": parking
+  "SERVEST": parking
+
   # Medical (check before eft_payment)
   "Cardiologist": medical
   "Circumcision": medical
+  "Clicks": medical
   "Ct Scan": medical
   "Dentist": medical
   "Dis-Chem": medical
@@ -315,12 +320,6 @@ classification_rules:
   "Optometrist": optician
   "Vision Works": optician
 
-  # Parking
-  "Acsa": parking
-  "ADMYT PARKING": parking
-  "Mall Of The South": parking
-  "Parking": parking
-
   # Payment Plans
   "PAYFLEX": payment_plans
 
@@ -331,6 +330,7 @@ classification_rules:
   # Restaurants
   "Fahrenheit": restaurants
   "Foo Wah": restaurants
+  "MOZAMBIK": restaurants
   "Mugg & Bean": restaurants
   "Ocean Basket": restaurants
   "Piatto": restaurants
@@ -343,9 +343,6 @@ classification_rules:
   "#Rev Ewa": reversal # Reversal of ewallet fee
   "Magtape Unpaid": reversal
   "Send Reversal": reversal
-
-  # Rugby Lessons
-  "Tiny Tacklers": rugby_lessons
 
   # Salary
   "Runpod": deposit
@@ -364,6 +361,10 @@ classification_rules:
   "Cps Sec": security
   "Fourth Dim": security
 
+  # School Uniforms
+  "SCHOOL CLOTHES": school_uniforms
+  "SIMPLY SCHOOL": school_uniforms
+
   # Stationery
   "Cardies": stationery
   "PNA": stationery
@@ -375,6 +376,8 @@ classification_rules:
   "Claude.Ai": subscriptions
   "DSTV": subscriptions
   "Esp Eskomsep": subscriptions
+  "FABWEARS.COM": subscriptions
+  "GITHUB, INC": subscriptions
   "Google One": subscriptions
   "Google *": subscriptions
   "Linkedinprea": subscriptions
@@ -435,6 +438,7 @@ classification_rules:
   "Netstar": vehicle_tracking
 
   # Fuel
+  "ENGEN": Fuel
   "ENGEN BRACKENVIEW": Fuel
   "Fuel Purchase": fuel
 
@@ -453,6 +457,7 @@ classification_rules:
   "Electricity": electricity
 
   # Transport
+  "UBER": transport
   "Uber Rides": transport
   "Uber Sa": transport
 
