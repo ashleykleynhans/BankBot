@@ -26,6 +26,7 @@ NOISE_TOKENS = {
     "reference", "trf", "transfer", "eft", "online", "banking", "www",
     "co", "za", "com", "pty", "ltd", "sa", "value", "added", "tax",
     "invoice", "till", "prepaid", "airtime", "wallet", "acct", "account",
+    "magtape", "fnb", "app", "netcash", "ob", "pmt", "send", "money", "dr",
 }
 
 # Cadence buckets: (min median interval, max median interval, name).
@@ -34,6 +35,9 @@ CADENCES = [
     (12, 18, "fortnightly"),
     (25, 38, "monthly"),
 ]
+
+# Nominal period in days for each cadence, used to find regular intervals.
+CADENCE_PERIODS = {"weekly": 7, "fortnightly": 14, "monthly": 30.44}
 
 
 def _today() -> date:
@@ -56,15 +60,31 @@ def _parse_date(value: object) -> date | None:
 def normalize_description(description: str) -> str:
     """Normalize a transaction description into a grouping key.
 
-    Strips numbers (references, dates), bank jargon tokens, and punctuation
-    so that e.g. "POS Purchase Netflix.Com 2410" and "NETFLIX.COM" group
-    together.
+    Splits glued-together camelCase bank descriptions, strips numbers
+    (references, dates) and bank jargon tokens, and removes punctuation so
+    that e.g. "POS Purchase Netflix.Com 2410", "NETFLIX.COM" and
+    "MagtapeDebitCartrackS87597627" group consistently.
     """
-    tokens = re.split(r"[^a-z]+", description.lower())
-    kept = [
-        token for token in tokens
-        if token and token not in NOISE_TOKENS and not any(c.isdigit() for c in token)
-    ]
+    spaced = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", description)
+    spaced = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", spaced)
+
+    kept: list[str] = []
+    for token in re.findall(r"[a-z0-9]+", spaced.lower()):
+        if token.isdigit():
+            continue
+        digit_count = sum(c.isdigit() for c in token)
+        # Reference codes like "2604BV7925" start with digits and contain
+        # several more digits; drop the whole token.
+        if token[0].isdigit() and digit_count >= 3:
+            continue
+        # Split digits glued into merchant names ("Securi319492889Netcash")
+        # and keep the alphabetic pieces.
+        for fragment in re.findall(r"[a-z]+", token):
+            if len(fragment) <= 1 or fragment in NOISE_TOKENS:
+                continue
+            if kept and kept[-1] == fragment:
+                continue
+            kept.append(fragment)
     return " ".join(kept)
 
 
@@ -73,20 +93,52 @@ def display_name(normalized: str) -> str:
     return " ".join(word.capitalize() for word in normalized.split()) or "Unknown"
 
 
+def _canonical_key_map(keys: set[str]) -> dict[str, str]:
+    """Map keys that only differ by trailing detail onto a shorter key.
+
+    Bank descriptions often append the account holder or an address to the
+    merchant name, e.g. "dog parlour ashley kleynhans" vs "dog parlour".
+    Only merge onto keys of at least two words so single-word brands are not
+    swallowed.
+    """
+    multi_word = [key for key in keys if len(key.split()) >= 2]
+    mapping: dict[str, str] = {}
+    for key in keys:
+        prefixes = [
+            prefix for prefix in multi_word
+            if prefix != key and key.startswith(prefix + " ")
+        ]
+        mapping[key] = (
+            min(prefixes, key=lambda p: (len(p.split()), p)) if prefixes else key
+        )
+    return mapping
+
+
 def _classify_cadence(intervals: list[int]) -> tuple[str, int] | None:
     """Classify a list of day intervals into a cadence.
 
-    Returns (cadence_name, interval_days) using the median interval when all
-    intervals fall within tolerance of it, else None.
+    Ignores occasional outlier gaps (for example a skipped statement month)
+    as long as a strict majority of intervals fit a cadence bucket, then
+    returns (cadence_name, interval_days) using their median interval.
     """
-    med = int(round(median(intervals)))
-    tolerance = max(3, round(med * 0.25))
-    if any(abs(interval - med) > tolerance for interval in intervals):
-        return None
+    best: tuple[int, str, int] | None = None
     for low, high, name in CADENCES:
-        if low <= med <= high:
-            return name, med
-    return None
+        base = CADENCE_PERIODS[name]
+        tolerance = max(3, round(base * 0.25))
+        regular = [
+            interval for interval in intervals
+            if abs(interval - base) <= tolerance
+        ]
+        if len(regular) < 2 or len(regular) <= len(intervals) / 2:
+            continue
+        med = int(round(median(regular)))
+        if not (low <= med <= high):
+            continue
+        if best is None or len(regular) > best[0]:
+            best = (len(regular), name, med)
+    if best is None:
+        return None
+    return best[1], best[2]
 
 
 class ForecastEngine:
@@ -133,7 +185,7 @@ class ForecastEngine:
             descending.
         """
         cutoff_date = _today() - timedelta(days=RECENCY_WINDOW_DAYS)
-        groups: dict[str, list[dict]] = {}
+        raw_groups: dict[tuple[str, str], list[dict]] = {}
         for tx in self._for_account(self._load_transactions(), account):
             try:
                 amount = abs(float(tx.get("amount") or 0))
@@ -147,14 +199,22 @@ class ForecastEngine:
             key = normalize_description(tx.get("description") or "")
             if not key:
                 continue
-            groups.setdefault(key, []).append({
+            direction_key = (
+                "credit" if tx.get("transaction_type") == "credit" else "debit"
+            )
+            raw_groups.setdefault((key, direction_key), []).append({
                 **tx,
                 "_date": tx_date,
                 "_amount": amount,
             })
 
+        canonical = _canonical_key_map({key for key, _ in raw_groups})
+        groups: dict[tuple[str, str], list[dict]] = {}
+        for (key, direction_key), transactions in raw_groups.items():
+            groups.setdefault((canonical[key], direction_key), []).extend(transactions)
+
         items: list[dict] = []
-        for key, group in groups.items():
+        for (key, direction_key), group in groups.items():
             if len(group) < min_occurrences:
                 continue
             group.sort(key=lambda t: t["_date"])
@@ -189,8 +249,7 @@ class ForecastEngine:
             typical_amount = round(median(amounts), 2)
             spread = (max(amounts) - min(amounts)) / typical_amount if typical_amount else 0
 
-            directions = Counter(t.get("transaction_type") for t in group)
-            direction = "in" if directions["credit"] > directions["debit"] else "out"
+            direction = "in" if direction_key == "credit" else "out"
 
             categories = Counter(
                 t.get("category") for t in group if t.get("category")
@@ -315,11 +374,19 @@ class ForecastEngine:
         end_date = _parse_date(transactions[-1].get("date"))
         start_date = end_date - timedelta(days=BURN_WINDOW_DAYS)
 
-        window = [
-            tx for tx in transactions
-            if start_date <= _parse_date(tx.get("date")) <= end_date
-            and normalize_description(tx.get("description") or "") not in recurring_keys
-        ]
+        tx_keys = {
+            normalize_description(tx.get("description") or "")
+            for tx in transactions
+        }
+        canonical = _canonical_key_map(tx_keys | recurring_keys)
+        window = []
+        for tx in transactions:
+            if not (start_date <= _parse_date(tx.get("date")) <= end_date):
+                continue
+            key = normalize_description(tx.get("description") or "")
+            if canonical.get(key, key) in recurring_keys:
+                continue
+            window.append(tx)
         if not window:
             return 0.0
 

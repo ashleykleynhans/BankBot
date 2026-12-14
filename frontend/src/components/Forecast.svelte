@@ -12,6 +12,8 @@
   let loading = true;
   let error = null;
 
+  $: activeRecurring = recurring?.items.filter((item) => item.active) ?? [];
+
   // Affordability simulator state
   let affordAmount = '';
   let affordTiming = '0';
@@ -197,11 +199,11 @@
       <!-- Recurring Payments -->
       <div class="lg:col-span-2 bg-white dark:bg-gray-800 rounded-lg shadow p-6">
         <h2 class="text-lg font-semibold mb-4 text-gray-800 dark:text-gray-100">
-          Recurring Payments ({recurring.items.length})
+          Recurring Payments ({activeRecurring.length})
         </h2>
-        {#if recurring.items.length === 0}
+        {#if activeRecurring.length === 0}
           <p class="text-gray-500 dark:text-gray-400 text-sm">
-            No recurring payments detected yet. They appear automatically once a
+            No active recurring payments detected yet. They appear automatically once a
             payment repeats at least three times at a regular interval.
           </p>
         {:else}
@@ -217,13 +219,11 @@
                 </tr>
               </thead>
               <tbody>
-                {#each recurring.items.slice(0, 12) as item}
+                {#each activeRecurring as item}
                   <tr class="border-b border-gray-100 dark:border-gray-700/50">
                     <td class="py-2 pr-4 text-gray-800 dark:text-gray-200">
                       {item.merchant}
-                      {#if !item.active}
-                        <span class="ml-1 text-xs px-1.5 py-0.5 rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-500">stopped</span>
-                      {:else if item.confidence !== 'high'}
+                      {#if item.confidence !== 'high'}
                         <span class="ml-1 text-xs px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-gray-500">{item.confidence}</span>
                       {/if}
                     </td>

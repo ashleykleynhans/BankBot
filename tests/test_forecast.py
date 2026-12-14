@@ -95,6 +95,15 @@ class TestNormalizeDescription:
     def test_empty_description(self):
         assert normalize_description("12345 678") == ""
 
+    def test_splits_glued_camel_case(self):
+        assert normalize_description("MagtapeDebitCartrackS87597627") == "cartrack"
+
+    def test_ignores_reference_codes(self):
+        assert normalize_description("AON SA 295 2604BV7925") == "aon"
+
+    def test_collapses_repeated_words(self):
+        assert normalize_description("electricity electricity") == "electricity"
+
     def test_display_name(self):
         assert display_name("netflix") == "Netflix"
         assert display_name("city of ctw") == "City Of Ctw"
@@ -140,6 +149,12 @@ class TestClassifyCadence:
 
     def test_quarterly_not_classified(self):
         assert _classify_cadence([90, 91, 90]) is None
+
+    def test_ignores_occasional_gap(self):
+        assert _classify_cadence([30, 31, 189, 30]) == ("monthly", 30)
+
+    def test_regular_intervals_outside_bucket_rejected(self):
+        assert _classify_cadence([23, 23, 23]) is None
 
 
 class TestDetectRecurring:
@@ -307,6 +322,57 @@ class TestDetectRecurring:
         assert len(items) == 1
         assert items[0]["merchant"] == "Still Going"
 
+    def test_detects_recurring_with_reference_suffixes_and_gap(self, db, fixed_today):
+        rows = [
+            tx_row("2026-01-01", "AON SA 295 2601BV7925", 1260.55, "debit"),
+            tx_row("2026-02-01", "AON SA 295 2602BZ1069", 1260.55, "debit"),
+            tx_row("2026-03-01", "AON SA 295 2603CC4071", 1260.55, "debit"),
+            # April statement missing: the 61-day gap is ignored as an outlier
+            tx_row("2026-05-01", "AON SA 295 2605CP2383", 1260.55, "debit"),
+            tx_row("2026-06-01", "AON SA 295 2606CS4285", 1260.55, "debit"),
+            tx_row("2026-07-01", "AON SA 295 2607CV6236", 1260.55, "debit"),
+            tx_row("2026-08-01", "AON SA 295 2608CX1111", 1260.55, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+
+        assert len(items) == 1
+        assert items[0]["key"] == "aon"
+        assert items[0]["cadence"] == "monthly"
+        assert items[0]["active"] is True
+        assert items[0]["occurrences"] == 7
+
+    def test_merges_description_variants_on_prefix(self, db, fixed_today):
+        rows = [
+            tx_row("2026-05-17", "FNB App Payment To Dog Parlour Ashley Kleynhans", 360.00, "debit"),
+            tx_row("2026-06-19", "DOG PARLOUR", 360.00, "debit"),
+            tx_row("2026-07-14", "DOG PARLOUR", 360.00, "debit"),
+            tx_row("2026-08-18", "FNBAppPaymentToDogParlour AshleyKleynhans", 360.00, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+
+        assert len(items) == 1
+        item = items[0]
+        assert item["key"] == "dog parlour"
+        assert item["merchant"] == "Dog Parlour"
+        assert item["occurrences"] == 4
+
+    def test_credit_refund_does_not_break_recurring_debits(self, db, fixed_today):
+        rows = [
+            tx_row("2026-06-01", "CARTRACK S104549692", 185.90, "debit"),
+            tx_row("2026-07-01", "CARTRACK S107444231", 185.90, "debit"),
+            tx_row("2026-07-02", "FNB OB Pmt Cartrack", 185.90, "credit"),
+            tx_row("2026-08-01", "CARTRACK S113249209", 185.90, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+
+        assert len(items) == 1
+        assert items[0]["key"] == "cartrack"
+        assert items[0]["direction"] == "out"
+        assert items[0]["occurrences"] == 3
+
     def test_sorted_by_monthly_equivalent(self, db, fixed_today):
         rows = [
             tx_row("2026-06-01", "Cheap Sub", 50.00, "debit"),
@@ -371,6 +437,17 @@ class TestProject:
         assert forecast["start_balance"] is None
         assert forecast["points"] == []
         assert forecast["risks"][0]["severity"] == "info"
+
+    def test_daily_burn_excludes_recurring_variants(self, db, fixed_today):
+        rows = [
+            tx_row("2026-01-01", "Old Coffee", 50.00, "debit"),
+            tx_row("2026-06-19", "DOG PARLOUR", 360.00, "debit"),
+            tx_row("2026-07-14", "DOG PARLOUR", 360.00, "debit"),
+            tx_row("2026-08-18", "FNBAppPaymentToDogParlour AshleyKleynhans", 360.00, "debit"),
+        ]
+        seed(db, rows)
+        burn = ForecastEngine(db)._daily_burn({"dog parlour"})
+        assert burn == 0.0
 
     def test_daily_burn_excludes_recurring(self, db, fixed_today):
         rows = [
