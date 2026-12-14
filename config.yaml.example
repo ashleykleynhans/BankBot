@@ -148,7 +148,7 @@ classification_rules:
   "FASHION EXPRESS": clothing
   "JET": clothing
   "H&M": clothing
-  "V012-EDGE": clothing
+  "V012-EDG": clothing
 
   # Dog Parlour
   "Dog Parlour": dog_parlour
@@ -251,6 +251,7 @@ classification_rules:
   "Linex Air Services": import_duties
   "MEILI LOGISTICS": import_duties
   "Purchase Allports": import_duties
+  "TRI RIDGE FREIGHT AND LOG": import_duties
 
   # Insurance (check before other)
   "AON SA": insurance
@@ -337,6 +338,7 @@ classification_rules:
   "Piatto": restaurants
   "Rock N Sole": restaurants
   " Spur": restaurants
+  "THE FIREPLACE": restaurants
   "The Waffle House": restaurants
   "Wimpy": restaurants
 
