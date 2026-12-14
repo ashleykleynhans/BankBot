@@ -44,6 +44,7 @@ categories:
   - florist
   - fuel
   - garden_service
+  - gas
   - geo_payment
   - groceries
   - hair_salon
@@ -110,6 +111,7 @@ classification_rules:
   "AddedServFees": fees
   "Bank fee": fees
   "CROSS-BORDER CARD FEE": fees
+  "FASTER PAYMENT FEE": fees
   "Fees PymtFee": fees
   "Service Fee": fees
   "Monthly Fee": fees
@@ -144,6 +146,7 @@ classification_rules:
   "BON BONS COUTURE": clothing
   "EXACT": clothing
   "FASHION EXPRESS": clothing
+  "JET": clothing
   "H&M": clothing
   "V012-EDGE": clothing
 
@@ -157,13 +160,16 @@ classification_rules:
   # Education (check before eft_payment)
   "School Fees": education
   "School Reg": education
+  "*VUE*": education
 
   # Entertainment
   "Gold Reef City": entertainment
   "Hashtag": entertainment
+  "STEAMGAMES.COM": entertainment
   "Ster Kinekor": entertainment
   "Nu Metro": entertainment
   "Rietvlei": entertainment
+  "WL *STEAM ": entertainment
   "Ticketmaster Sa": entertainment
   "Tin Cup Driving": entertainment
   "Ushaka Marine World": entertainment
@@ -203,6 +209,9 @@ classification_rules:
   # Garden Service
   "Garden Service": garden_service
 
+  # Gas
+  "XTREME GAS": gas
+
   # Groceries
   "Alberton Meat": groceries
   "Damwal Slaghuis": groceries
@@ -230,6 +239,7 @@ classification_rules:
   "Electrician": home_maintenance
   "Garage Repairs": home_maintenance
   "Immaque-Pools": home_maintenance
+  "LNB ELECTRICAL": home_maintenance
   "Plumber": home_maintenance
   "Roof Repair": home_maintenance
   "Swimart": home_maintenance
@@ -304,16 +314,6 @@ classification_rules:
   "Ekurhuleni": municipal
   "Ekurhul*Online": municipal
 
-  # Online Shopping
-  "ALIEXPRESS": online_shopping
-  "Takealot": online_shopping
-  "Takealo*T": online_shopping
-  "Amazon": online_shopping
-  "Loot": online_shopping
-  "Temu": online_shopping
-  "*Temu Com": online_shopping
-  "YUPPIECHEF": online_shopping
-
   # Optician
   "Optical": optician
   "Optom": optician
@@ -321,6 +321,7 @@ classification_rules:
   "Vision Works": optician
 
   # Payment Plans
+  "PAY JUST NOW": payment_plans
   "PAYFLEX": payment_plans
 
   # Plumbing
@@ -371,17 +372,24 @@ classification_rules:
   "Typo": stationery
 
   # Subscriptions
+  "AMAZON PRIME": subscriptions
+  "ANOMALY": subscriptions
   "Anthropic": subscriptions
   "Apple.Com/Bill": subscriptions
   "Claude.Ai": subscriptions
+  "DEEPSEEK": subscriptions
+  "DISNEY PLUS": subscriptions
   "DSTV": subscriptions
   "Esp Eskomsep": subscriptions
   "FABWEARS.COM": subscriptions
   "GITHUB, INC": subscriptions
   "Google One": subscriptions
   "Google *": subscriptions
+  "GREETISLND": subscriptions
   "Linkedinprea": subscriptions
   "Microsoft*": subscriptions
+  "Opencode": subscriptions
+  "OPENROUTER": subscriptions
   "Paddle.Net* Put.Io": subscriptions
   "Spotify": subscriptions
   "Netflix": subscriptions
@@ -393,11 +401,23 @@ classification_rules:
   "Xtra Savings": subscriptions
   "YOUTUBEPREMIUM": subscriptions
 
+  # Online Shopping
+  "ALIEXPRESS": online_shopping
+  "Takealot": online_shopping
+  "Takealo*T": online_shopping
+  "Amazon": online_shopping
+  "Loot": online_shopping
+  "Temu": online_shopping
+  "*Temu Com": online_shopping
+  "YUPPIECHEF": online_shopping
+
   # Swimming Lessons
   "Swimming": swimming_lessons
 
   # Toll
   "e-toll": toll
+  "Dalpark": toll
+  "Gosforth": toll
   "Marianhill": toll
   "Marriannhill": toll
   "Oribi Main": toll
@@ -432,15 +452,18 @@ classification_rules:
   "Wesbank": vehicle_finance
   "WesBank": vehicle_finance
 
+  # Vehicle Licensing
+  "RTMC": vehicle_licensing
+
   # Vehicle Tracking
   "Cartrack": vehicle_tracking
   "Tracker": vehicle_tracking
   "Netstar": vehicle_tracking
 
   # Fuel
-  "ENGEN": Fuel
-  "ENGEN BRACKENVIEW": Fuel
+  "ENGEN": fuel
   "Fuel Purchase": fuel
+  "Sasol": fuel
 
   # Vehicle Maintenance
   "Associated Motor": vehicle_maintenance
@@ -482,3 +505,4 @@ classification_rules:
 
   # POS Purchases - catch-all for unmatched POS transactions (keep at end)
   "POS Purchase": other
+  "PAYGATE*": other
