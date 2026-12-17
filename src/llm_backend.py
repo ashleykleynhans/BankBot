@@ -205,7 +205,7 @@ def create_backend(config: dict) -> LLMBackend:
     """
     llm_config = config.get("llm", {})
     backend_type = llm_config.get("backend", "mlx")
-    model = llm_config.get("model", "mlx-community/GLM-4.7-Flash-4bit")
+    model = llm_config.get("model", "mlx-community/Qwen3.5-9B-4bit")
 
     if backend_type == "openai":
         host = llm_config.get("host", "localhost")

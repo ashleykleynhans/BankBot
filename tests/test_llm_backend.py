@@ -408,7 +408,7 @@ class TestCreateBackend:
         config = {"llm": {}}
         backend = create_backend(config)
         assert isinstance(backend, MLXBackend)
-        assert backend.model_name == "mlx-community/GLM-4.7-Flash-4bit"
+        assert backend.model_name == "mlx-community/Qwen3.5-9B-4bit"
 
     def test_unknown_backend_raises(self):
         """Test unknown backend type raises ValueError."""

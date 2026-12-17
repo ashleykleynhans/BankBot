@@ -1184,6 +1184,12 @@ class TestFollowUpDetection:
         assert chat._is_follow_up_query("how much paid on ceiling") is False
         assert chat._is_follow_up_query("how much did i pay") is True
 
+    def test_unrelated_question_not_follow_up(self, mock_db):
+        """Short general questions must not reuse previous transactions."""
+        mock_db.get_all_categories.return_value = []
+        chat = ChatInterface(mock_db, backend=Mock(spec=LLMBackend))
+        assert chat._is_follow_up_query("how many r in strawberry") is False
+
 
 class TestFollowUpContext:
     """Tests for follow-up query context handling."""
@@ -1250,6 +1256,44 @@ class TestFollowUpContext:
         chat._process_query("show recent transactions")
 
         mock_db.get_all_transactions.assert_called()
+
+    def test_unrelated_question_does_not_reuse_previous_transactions(self, mock_db):
+        """An unrelated question must not return the previous Netflix rows."""
+        old_transactions = [
+            {"date": "2026-11-22", "description": "NETFLIX.COM AMSTERDAM NL",
+             "amount": 229, "category": "subscriptions", "transaction_type": "debit"},
+        ]
+        mock_backend = Mock(spec=LLMBackend)
+        mock_backend.chat_completion.return_value = mock_llm_response(
+            "No payments found for 'strawberry'."
+        )
+        mock_db.get_all_categories.return_value = []
+        mock_db.search_transactions.return_value = []
+        chat = ChatInterface(mock_db, backend=mock_backend)
+        chat._last_transactions = old_transactions
+
+        _, txns, _ = chat.ask("how many r in strawberry")
+
+        assert txns == []
+        assert chat._last_transactions == []
+        mock_db.search_transactions.assert_called()
+
+    def test_process_query_clears_transactions_when_response_says_no_results(self, mock_db):
+        """Don't display transactions when the LLM answer says none matched."""
+        groceries = [
+            {"date": "2025-01-15", "description": "Woolworths", "amount": 500,
+             "category": "groceries", "transaction_type": "debit"}
+        ]
+        mock_backend = Mock(spec=LLMBackend)
+        mock_backend.chat_completion.return_value = mock_llm_response(
+            "No payments found for that period."
+        )
+        mock_db.get_transactions_by_category.return_value = groceries
+        chat = ChatInterface(mock_db, backend=mock_backend)
+
+        chat._process_query("show groceries")
+
+        assert chat._last_transactions == []
 
     def test_proper_noun_query_clears_previous_transactions(self, mock_db):
         """Test querying for non-existent name clears previous transactions."""

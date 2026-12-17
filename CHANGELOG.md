@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-17
+
+### Changed
+
+- Default local model switched to `mlx-community/Qwen3.5-9B-4bit` (~6GB),
+  replacing `GLM-4.7-Flash-4bit` for 16GB Macs, with docs and examples updated
+
+### Fixed
+
+- Short unrelated chat questions no longer reuse or display transactions from
+  the previous query, and attached transactions are cleared when the assistant
+  reports that no payments matched
+
 ## [0.5.3] - 2026-12-15
 
 ### Changed

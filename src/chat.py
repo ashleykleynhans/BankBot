@@ -86,6 +86,12 @@ PAY_RECIPIENT_STOP_WORDS = {
 
 AFFORD_RE = re.compile(r"\b(?:can|could|may|should)\s+i\s+afford\b", re.IGNORECASE)
 
+NO_RESULTS_RE = re.compile(
+    r"\bno (?:matching )?(?:payments?|transactions?) found\b"
+    r"|\bno matching transactions\b",
+    re.IGNORECASE,
+)
+
 RECURRING_KEYWORDS = (
     "recurring", "debit order", "regular payment", "regular payments",
     "monthly payment", "monthly payments",
@@ -233,6 +239,11 @@ class ChatInterface:
         # Get LLM response
         response = self._get_llm_response(query, context)
 
+        # If the answer says nothing matched, don't attach stale transactions
+        if NO_RESULTS_RE.search(response):
+            relevant_transactions = []
+            self._last_transactions = []
+
         self.console.print(f"\n[bold green]Assistant:[/bold green] {response}\n")
 
         # Show relevant transactions if found
@@ -254,18 +265,15 @@ class ChatInterface:
             "them", "these", "those", "it", "they",
             "above", "previous",
             "group", "sort", "filter", "summarize",
-            "sum", "average", "breakdown", "analyze"
+            "sum", "average", "breakdown", "analyze",
+            "total", "count", "subtotal", "more", "details",
         }
-
-        # Check for follow-up indicators (word-based match)
-        if words & follow_up_indicators:
-            return True
 
         # If query has no specific transaction keywords, might be follow-up
         has_specific_keywords = any(word in query_lower for word in [
-            "show", "find", "search", "list", "electricity", "groceries", "fuel",
-            "medical", "salary", "deposit", "last month", "this month",
-            "budget", "saved", "savings", "spent", "spend", "remaining"
+            "electricity", "groceries", "fuel", "medical", "salary", "deposit",
+            "last month", "this month", "budget", "saved", "savings",
+            "spent", "spend", "remaining"
         ])
 
         # "Did I pay Paul?" / "paid paul" patterns name a recipient
@@ -300,8 +308,18 @@ class ChatInterface:
                     has_specific_keywords = True
                     break
 
-        # Short queries without specific keywords are likely follow-ups
-        if len(query.split()) <= 5 and not has_specific_keywords:
+        if has_specific_keywords:
+            return False
+
+        # Check for follow-up indicators (word-based match)
+        if words & follow_up_indicators:
+            return True
+
+        # Short refinements like "by date", "only debits" refer to the
+        # previous result set, as do generic "how much did I pay" questions.
+        if re.match(r"^(?:by|only|just|per)\b", query_lower):
+            return True
+        if re.match(r"^how much (?:did|have) i (?:pay|paid|spend|spent)\??$", query_lower):
             return True
 
         return False
@@ -1470,6 +1488,12 @@ Answer concisely and directly."""
 
         context = self._build_context(relevant_transactions, query)
         response = self._get_llm_response(query, context)
+
+        # If the answer says nothing matched, don't attach stale transactions
+        if NO_RESULTS_RE.search(response):
+            relevant_transactions = []
+            self._last_transactions = []
+
         return response, relevant_transactions, self._last_llm_stats
 
     def clear_context(self) -> None:

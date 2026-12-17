@@ -125,12 +125,12 @@ No external server required. The model runs directly on your Mac using MLX.
    bank: fnb
    llm:
      backend: mlx                                  # Use MLX for local inference
-     model: mlx-community/GLM-4.7-Flash-4bit      # Default model (auto-downloaded)
+     model: mlx-community/Qwen3.5-9B-4bit         # Default model (auto-downloaded)
    ```
 
 3. **Add statements**: Place PDF bank statements in the `statements/` directory
 
-The model will be downloaded automatically on first run (~2.5GB).
+The model will be downloaded automatically on first run (~6GB).
 
 ### Option B: OpenAI-Compatible API (LM Studio, Ollama, etc.)
 
@@ -146,29 +146,29 @@ The model will be downloaded automatically on first run (~2.5GB).
    ```
 
 2. **Get a model**: `lms get` lowercases repo names, so mixed-case HuggingFace
-   repos like `mlx-community/Qwen3-8B-4bit` fail with "artifact does not exist
+   repos like `mlx-community/Qwen3.5-9B-4bit` fail with "artifact does not exist
    or you do not have permission". Use the full URL to preserve case, or import
    from an existing HuggingFace cache (no re-download):
 
    ```bash
    # Via full URL (preserves case):
-   lms get https://huggingface.co/mlx-community/Qwen3-8B-4bit --mlx -y
+   lms get https://huggingface.co/mlx-community/Qwen3.5-9B-4bit --mlx -y
 
    # Or import from a local HuggingFace cache (no download):
-   SNAP=$(ls -d ~/.cache/huggingface/hub/models--mlx-community--Qwen3-8B-4bit/snapshots/*/ | head -1)
-   mkdir -p ~/.lmstudio/models/mlx-community/Qwen3-8B-4bit
-   cp "$SNAP"* ~/.lmstudio/models/mlx-community/Qwen3-8B-4bit/
+   SNAP=$(ls -d ~/.cache/huggingface/hub/models--mlx-community--Qwen3.5-9B-4bit/snapshots/*/ | head -1)
+   mkdir -p ~/.lmstudio/models/mlx-community/Qwen3.5-9B-4bit
+   cp "$SNAP"* ~/.lmstudio/models/mlx-community/Qwen3.5-9B-4bit/
    ```
 
 3. **Load the model and start the server**:
    ```bash
-   lms load qwen3-8b
+   lms load qwen/qwen3.5-9b
    lms server start
    ```
 
-   The API model id is `qwen3-8b` (confirm with `curl localhost:1234/v1/models`).
-   On a 16 GB Mac prefer the 8B: the 14B spills into swap. On the Developer tab
-   of the LM Studio app, Start Server on port 1234.
+   The API model id is `qwen/qwen3.5-9b` (confirm with `curl localhost:1234/v1/models`).
+   On a 16 GB Mac the 9B 4-bit build fits; larger models spill into swap. On
+   the Developer tab of the LM Studio app, Start Server on port 1234.
 
 4. **Configure** (`config.yaml`):
    ```yaml
@@ -177,7 +177,7 @@ The model will be downloaded automatically on first run (~2.5GB).
      backend: openai              # Use OpenAI-compatible API
      host: localhost
      port: 1234                   # LM Studio default port
-     model: qwen3-8b              # Model id served by LM Studio
+     model: qwen/qwen3.5-9b      # Model id served by LM Studio
    ```
 
 5. **Add statements**: Place PDF bank statements in the `statements/` directory
@@ -416,13 +416,13 @@ llm:
   backend: mlx
 
   # For MLX backend (Apple Silicon):
-  model: mlx-community/GLM-4.7-Flash-4bit    # HuggingFace model ID
+  model: mlx-community/Qwen3.5-9B-4bit       # HuggingFace model ID
 
   # For OpenAI backend (uncomment to use):
   # backend: openai
   # host: localhost
   # port: 1234
-  # model: qwen3-8b
+  # model: qwen/qwen3.5-9b
 
 # File paths
 paths:
@@ -582,12 +582,12 @@ the OpenAI-compatible backend and connects to an LLM server on the host through
 environment:
   BANKBOT_LLM_HOST: host.docker.internal # the host machine, from inside the container
   BANKBOT_LLM_PORT: "1234"               # LM Studio default; 11434 for Ollama
-  BANKBOT_LLM_MODEL: "qwen3-8b"          # must match what /v1/models returns
+  BANKBOT_LLM_MODEL: "qwen/qwen3.5-9b"   # must match what /v1/models returns
 ```
 
 Prerequisite on the host: an OpenAI-compatible LLM server listening on the port
 above, serving the model id set in `BANKBOT_LLM_MODEL` (LM Studio: Developer tab
--> Start Server, `lms load qwen3-8b`). See
+-> Start Server, `lms load qwen/qwen3.5-9b`). See
 [Option B: OpenAI-Compatible API](#option-b-openai-compatible-api-lm-studio-ollama-etc).
 
 `BANKBOT_*` environment variables override `config.yaml`, so the image runs with
