@@ -1,5 +1,5 @@
 variable "VERSION" {
-  default = "0.6.0"
+  default = "0.6.1"
 }
 
 group "default" {
