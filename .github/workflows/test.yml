@@ -11,6 +11,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Keep CI on the same 3-day package cooldown as local development.
+      PIP_UPLOADED_PRIOR_TO: P3D
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
