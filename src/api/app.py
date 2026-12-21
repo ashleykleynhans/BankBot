@@ -70,7 +70,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="BankBot API",
         description="API for querying bank statements with a local AI",
-        version="0.6.3",
+        version="0.6.4",
         lifespan=lifespan,
     )
 
@@ -112,9 +112,11 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["health"])
     async def health_check() -> dict:
         """Health check endpoint."""
+        config = getattr(app.state, "config", {}) or {}
         return {
             "status": "healthy",
             "active_sessions": session_manager.active_sessions,
+            "model": config.get("llm", {}).get("model"),
         }
 
     return app

@@ -1,5 +1,7 @@
 <script>
+  import { onMount } from 'svelte';
   import { currentPage } from './lib/stores.js';
+  import { healthCheck } from './lib/api.js';
   import Chat from './components/Chat.svelte';
   import Dashboard from './components/Dashboard.svelte';
   import Transactions from './components/Transactions.svelte';
@@ -19,6 +21,19 @@
   function setPage(page) {
     currentPage.set(page);
   }
+
+  let modelName = '';
+
+  $: modelLabel = modelName.split('/').filter(Boolean).pop() || modelName;
+
+  onMount(async () => {
+    try {
+      const health = await healthCheck();
+      modelName = health.model || '';
+    } catch (err) {
+      console.error('Failed to load model info:', err);
+    }
+  });
 </script>
 
 <div class="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -78,7 +93,11 @@
 
     <!-- Footer -->
     <div class="p-4 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-400 dark:text-gray-500">
-      Powered by LM Studio
+      {#if modelName}
+        <span class="block truncate" title={modelName}>Powered by {modelLabel}</span>
+      {:else}
+        Powered by local AI
+      {/if}
     </div>
   </aside>
 

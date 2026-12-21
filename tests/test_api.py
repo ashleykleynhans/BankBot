@@ -97,6 +97,7 @@ class TestHealthEndpoint:
         data = response.json()
         assert data["status"] == "healthy"
         assert "active_sessions" in data
+        assert data["model"] == "llama3.2"
 
 
 class TestStatsEndpoints:
