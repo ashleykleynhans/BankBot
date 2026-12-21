@@ -22,7 +22,9 @@ async def get_recurring(
 ) -> RecurringListResponse:
     """Detect recurring payments and income from transaction history."""
     db = request.app.state.db
-    items = ForecastEngine(db).detect_recurring(
+    items = ForecastEngine(
+        db, config=getattr(request.app.state, "config", None)
+    ).detect_recurring(
         min_occurrences=min_count,
         account=account,
     )
@@ -47,7 +49,9 @@ async def get_balance_forecast(
 ) -> BalanceForecastResponse:
     """Project daily balances forward and highlight cashflow risks."""
     db = request.app.state.db
-    forecast = ForecastEngine(db).project(
+    forecast = ForecastEngine(
+        db, config=getattr(request.app.state, "config", None)
+    ).project(
         days=days,
         include_burn=include_burn,
         safety_buffer=buffer,
@@ -67,5 +71,7 @@ async def check_affordability(
 ) -> AffordabilityResponse:
     """Answer whether spending an amount on a future date is affordable."""
     db = request.app.state.db
-    result = ForecastEngine(db).can_afford(amount, days_ahead=days_ahead, account=account)
+    result = ForecastEngine(
+        db, config=getattr(request.app.state, "config", None)
+    ).can_afford(amount, days_ahead=days_ahead, account=account)
     return AffordabilityResponse(**result)

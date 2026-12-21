@@ -105,7 +105,7 @@ def cmd_chat(args: argparse.Namespace, config: dict) -> None:
         sys.exit(1)
 
     backend = create_backend(config)
-    chat = ChatInterface(db=db, backend=backend)
+    chat = ChatInterface(db=db, backend=backend, config=config)
     chat.start()
 
 
@@ -580,7 +580,7 @@ def cmd_forecast(args: argparse.Namespace, config: dict) -> None:
         console.print("[dim]Import statements first with 'bankbot import'.[/dim]")
         sys.exit(1)
 
-    engine = ForecastEngine(db)
+    engine = ForecastEngine(db, config=config)
     forecast = engine.project(
         days=args.days,
         include_burn=not args.no_burn,
@@ -647,7 +647,7 @@ def cmd_recurring(args: argparse.Namespace, config: dict) -> None:
         console.print("[yellow]No transactions in database.[/yellow]")
         sys.exit(1)
 
-    items = ForecastEngine(db).detect_recurring(
+    items = ForecastEngine(db, config=config).detect_recurring(
         min_occurrences=args.min_count,
         account=args.account,
     )
@@ -696,7 +696,7 @@ def cmd_afford(args: argparse.Namespace, config: dict) -> None:
         console.print("[yellow]No transactions in database.[/yellow]")
         sys.exit(1)
 
-    result = ForecastEngine(db).can_afford(
+    result = ForecastEngine(db, config=config).can_afford(
         args.amount,
         days_ahead=args.in_days,
         account=args.account,

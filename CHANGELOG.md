@@ -5,14 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.6.4] - 2026-12-21
+## [0.7.0] - 2026-12-21
 
 ### Changed
 
 - Sidebar footer now shows the configured LLM model name instead of a
   hardcoded LM Studio label
+- Recurring payments table now includes a legend explaining the up and down
+  arrows
+- Forecast page now defaults to all accounts with an account selector, so the
+  committed monthly totals match the recurring payments table
 - Bumped Python and frontend dependencies to their latest versions within the
   3-day cooldown window
+
+### Fixed
+
+- Projected daily balances now decrease between income events: salary payments
+  with month-specific descriptions are detected as monthly recurring income,
+  internal transfers are excluded from consolidated daily burn while single
+  account forecasts include regular transfers, and salary-day card repayments
+  are excluded from the daily spending average
+- Forecast balance selection now respects Investec `postedOrder` for same-day
+  transactions instead of database insertion order, so current balances reflect
+  the latest running balance
+- Monthly recurring payments now stay anchored to their usual day of month
+  instead of drifting earlier with fixed day intervals, so projected lows fall
+  after debit orders rather than before them
+- Recurring payments that have not been paid within the configured window
+  (`forecast.recurring_active_window_days`, default 90 days) are now treated
+  as inactive and hidden from the recurring payments list
+- Recurring payment amounts now use the three most recent payments instead of
+  full history, so recent price changes and drops are reflected in forecasts
+- Recurring transactions with the same description but different categories
+  are no longer merged together
 
 ## [0.6.3] - 2026-12-21
 

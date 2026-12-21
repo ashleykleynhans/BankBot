@@ -30,11 +30,14 @@ class SessionManager:
         self._sessions: dict[str, ChatSession] = {}
 
     def create_session(
-        self, db: Database, backend: LLMBackend
+        self,
+        db: Database,
+        backend: LLMBackend,
+        config: dict | None = None,
     ) -> ChatSession:
         """Create a new chat session with its own ChatInterface."""
         session_id = str(uuid.uuid4())
-        chat_interface = ChatInterface(db=db, backend=backend)
+        chat_interface = ChatInterface(db=db, backend=backend, config=config)
         session = ChatSession(session_id=session_id, chat_interface=chat_interface)
         self._sessions[session_id] = session
         return session

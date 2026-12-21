@@ -211,31 +211,42 @@ export async function deleteAllBudgets() {
 /**
  * Detect recurring payments and income.
  * @param {number} minCount - Minimum occurrences to consider recurring
+ * @param {string|null} account - Optional account filter, "all" for all accounts
  */
-export async function getRecurringPayments(minCount = 3) {
-  return fetchJSON(`${BASE_URL}/forecast/recurring?min_count=${minCount}`);
+export async function getRecurringPayments(minCount = 3, account = null) {
+  const params = new URLSearchParams({ min_count: minCount });
+  if (account) params.append('account', account);
+  return fetchJSON(`${BASE_URL}/forecast/recurring?${params}`);
 }
 
 /**
  * Get the projected balance forecast.
  * @param {number} days - Horizon in days
  * @param {boolean} includeBurn - Apply average daily non-recurring spend
+ * @param {string|null} account - Optional account filter, "all" for all accounts
  */
-export async function getBalanceForecast(days = 31, includeBurn = true) {
-  return fetchJSON(
-    `${BASE_URL}/forecast/balance?days=${days}&include_burn=${includeBurn}`
-  );
+export async function getBalanceForecast(days = 31, includeBurn = true, account = null) {
+  const params = new URLSearchParams({
+    days,
+    include_burn: includeBurn,
+  });
+  if (account) params.append('account', account);
+  return fetchJSON(`${BASE_URL}/forecast/balance?${params}`);
 }
 
 /**
  * Check whether an expense is affordable on a future date.
  * @param {number} amount - Expense amount
  * @param {number} daysAhead - Days until the expense would happen
+ * @param {string|null} account - Optional account filter, "all" for all accounts
  */
-export async function checkAffordability(amount, daysAhead = 0) {
-  return fetchJSON(
-    `${BASE_URL}/forecast/afford?amount=${amount}&days_ahead=${daysAhead}`
-  );
+export async function checkAffordability(amount, daysAhead = 0, account = null) {
+  const params = new URLSearchParams({
+    amount,
+    days_ahead: daysAhead,
+  });
+  if (account) params.append('account', account);
+  return fetchJSON(`${BASE_URL}/forecast/afford?${params}`);
 }
 
 // ============ Export API ============

@@ -50,6 +50,7 @@ async def websocket_chat(websocket: WebSocket) -> None:
     session = session_manager.create_session(
         db=db,
         backend=backend,
+        config=getattr(app.state, "config", None),
     )
 
     # Track a cancelled-but-still-running LLM task so we can clean up

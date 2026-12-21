@@ -7,9 +7,9 @@ All public methods return plain dicts with ISO date strings so they can be
 serialized directly by the API, CLI, or chat layers.
 """
 
+import calendar
 import re
 from datetime import date, datetime, timedelta
-from collections import Counter
 from statistics import median
 
 DEFAULT_HORIZON_DAYS = 31
@@ -19,6 +19,14 @@ DAYS_PER_MONTH = 30.44
 # Recurring groups whose most recent payment is older than this are ignored.
 RECENCY_WINDOW_DAYS = 365
 
+# Cap how long a recurring item can stay active without a payment, so long-dead
+# monthly commitments are not projected as if they were still being paid.
+DEFAULT_RECURRING_ACTIVE_WINDOW_DAYS = 90
+
+# Estimate the typical amount from this many most recent payments so recent
+# price changes and drops are reflected instead of older history.
+RECENT_AMOUNT_SAMPLES = 3
+
 # Tokens that describe the transaction mechanics rather than the merchant.
 NOISE_TOKENS = {
     "pos", "purchase", "purchases", "debit", "credit", "order", "card",
@@ -27,6 +35,10 @@ NOISE_TOKENS = {
     "co", "za", "com", "pty", "ltd", "sa", "value", "added", "tax",
     "invoice", "till", "prepaid", "airtime", "wallet", "acct", "account",
     "magtape", "fnb", "app", "netcash", "ob", "pmt", "send", "money", "dr",
+    "january", "february", "march", "april", "may", "june", "july",
+    "august", "september", "october", "november", "december",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept",
+    "oct", "nov", "dec",
 }
 
 # Cadence buckets: (min median interval, max median interval, name).
@@ -55,6 +67,24 @@ def _parse_date(value: object) -> date | None:
         return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
     except ValueError:
         return None
+
+
+def _monthly_date(year: int, month: int, day: int) -> date:
+    """Return a date clamped to the last day of the month when needed."""
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, min(day, last_day))
+
+
+def _next_monthly_date(last_date: date, day_of_month: int, after: date) -> date:
+    """Return the first monthly occurrence after both last_date and after."""
+    year = last_date.year + last_date.month // 12
+    month = last_date.month % 12 + 1
+    candidate = _monthly_date(year, month, day_of_month)
+    while candidate <= after:
+        year += month // 12
+        month = month % 12 + 1
+        candidate = _monthly_date(year, month, day_of_month)
+    return candidate
 
 
 def normalize_description(description: str) -> str:
@@ -144,14 +174,51 @@ def _classify_cadence(intervals: list[int]) -> tuple[str, int] | None:
 class ForecastEngine:
     """Forecasts balances and detects recurring payments from stored transactions."""
 
-    def __init__(self, db):
+    def __init__(self, db, config: dict | None = None):
         """Create an engine over a BankBot Database instance."""
         self.db = db
+        self.config = config or {}
+
+    def _active_window_days(self) -> int:
+        """Return the configured recurring active window in days."""
+        raw = (self.config.get("forecast") or {}).get(
+            "recurring_active_window_days",
+            DEFAULT_RECURRING_ACTIVE_WINDOW_DAYS,
+        )
+        try:
+            days = int(raw)
+        except (TypeError, ValueError):
+            return DEFAULT_RECURRING_ACTIVE_WINDOW_DAYS
+        return max(1, days)
+
+    @staticmethod
+    def _transaction_sort_key(tx: dict) -> tuple[str, int, int, int]:
+        """Sort transactions chronologically, using Investec postedOrder when available."""
+        raw_text = tx.get("raw_text") or ""
+        match = re.search(r"""['"]postedOrder['"]\s*:\s*(\d+)""", raw_text)
+        if match:
+            return (
+                tx.get("date") or "",
+                1,
+                int(match.group(1)),
+                tx.get("id") or 0,
+            )
+        return (tx.get("date") or "", 0, 0, tx.get("id") or 0)
 
     def _load_transactions(self) -> list[dict]:
-        """Load all transactions sorted oldest first."""
+        """Load all transactions sorted chronologically."""
         transactions = self.db.get_all_transactions()
-        return sorted(transactions, key=lambda t: (t.get("date") or "", t.get("id") or 0))
+        return sorted(transactions, key=self._transaction_sort_key)
+
+    @staticmethod
+    def _is_internal_transfer(tx: dict, account_numbers: set[str]) -> bool:
+        """Return True if tx description references another tracked account."""
+        account = tx.get("account_number")
+        description = tx.get("description") or ""
+        return any(
+            other and other != account and other in description
+            for other in account_numbers
+        )
 
     @staticmethod
     def _for_account(transactions: list[dict], account: str | None) -> list[dict]:
@@ -168,10 +235,11 @@ class ForecastEngine:
     ) -> list[dict]:
         """Detect recurring payments and income from transaction history.
 
-        Groups transactions by normalized description, then keeps groups whose
-        payment intervals are consistent enough to look scheduled. Groups
-        whose most recent payment is older than RECENCY_WINDOW_DAYS are
-        ignored entirely.
+        Groups transactions by normalized description, direction, and category,
+        then keeps groups whose payment intervals are consistent enough to look
+        scheduled. Groups whose most recent payment is older than
+        RECENCY_WINDOW_DAYS are ignored entirely. Typical amounts use the most
+        recent payments so recent changes are reflected.
 
         Args:
             min_occurrences: Minimum times a description must appear.
@@ -185,8 +253,21 @@ class ForecastEngine:
             descending.
         """
         cutoff_date = _today() - timedelta(days=RECENCY_WINDOW_DAYS)
-        raw_groups: dict[tuple[str, str], list[dict]] = {}
-        for tx in self._for_account(self._load_transactions(), account):
+        consolidated = account in (None, "all")
+        transactions = self._for_account(self._load_transactions(), account)
+        account_numbers = (
+            {
+                tx.get("account_number")
+                for tx in transactions
+                if tx.get("account_number")
+            }
+            if consolidated
+            else set()
+        )
+        raw_groups: dict[tuple[str, str, str], list[dict]] = {}
+        for tx in transactions:
+            if consolidated and self._is_internal_transfer(tx, account_numbers):
+                continue
             try:
                 amount = abs(float(tx.get("amount") or 0))
             except (TypeError, ValueError):
@@ -202,19 +283,22 @@ class ForecastEngine:
             direction_key = (
                 "credit" if tx.get("transaction_type") == "credit" else "debit"
             )
-            raw_groups.setdefault((key, direction_key), []).append({
+            category = tx.get("category") or ""
+            raw_groups.setdefault((key, direction_key, category), []).append({
                 **tx,
                 "_date": tx_date,
                 "_amount": amount,
             })
 
-        canonical = _canonical_key_map({key for key, _ in raw_groups})
-        groups: dict[tuple[str, str], list[dict]] = {}
-        for (key, direction_key), transactions in raw_groups.items():
-            groups.setdefault((canonical[key], direction_key), []).extend(transactions)
+        canonical = _canonical_key_map({key for key, _, _ in raw_groups})
+        groups: dict[tuple[str, str, str], list[dict]] = {}
+        for (key, direction_key, category), transactions in raw_groups.items():
+            groups.setdefault(
+                (canonical[key], direction_key, category), []
+            ).extend(transactions)
 
         items: list[dict] = []
-        for (key, direction_key), group in groups.items():
+        for (key, direction_key, category), group in groups.items():
             if len(group) < min_occurrences:
                 continue
             group.sort(key=lambda t: t["_date"])
@@ -245,26 +329,32 @@ class ForecastEngine:
                 continue
             cadence, interval_days = cadence_result
 
-            amounts = [t["_amount"] for t in group]
+            amounts = [t["_amount"] for t in group[-RECENT_AMOUNT_SAMPLES:]]
             typical_amount = round(median(amounts), 2)
             spread = (max(amounts) - min(amounts)) / typical_amount if typical_amount else 0
 
             direction = "in" if direction_key == "credit" else "out"
 
-            categories = Counter(
-                t.get("category") for t in group if t.get("category")
-            )
-            category = categories.most_common(1)[0][0] if categories else None
-
             last = group[-1]
-            next_date = last["_date"] + timedelta(days=interval_days)
-            while next_date <= _today():
-                next_date += timedelta(days=interval_days)
+            day_of_month = None
+            if cadence == "monthly":
+                # Keep monthly payments anchored to their usual day of month
+                # instead of drifting earlier as fixed intervals accumulate.
+                recent_days = [t["_date"].day for t in group[-6:]]
+                day_of_month = int(round(median(recent_days)))
+                next_date = _next_monthly_date(
+                    last["_date"], day_of_month, _today()
+                )
+            else:
+                next_date = last["_date"] + timedelta(days=interval_days)
+                while next_date <= _today():
+                    next_date += timedelta(days=interval_days)
 
             # A commitment is only "active" if its last payment is recent
-            # relative to its own cadence; stopped subscriptions must not
-            # project forward indefinitely.
-            active = last["_date"] + timedelta(days=interval_days * 3) >= _today()
+            # relative to its own cadence, capped at the configured active
+            # window so stopped monthly subscriptions do not linger for months.
+            active_window = min(interval_days * 3, self._active_window_days())
+            active = last["_date"] + timedelta(days=active_window) >= _today()
 
             confidence = "high"
             if len(group) < 4 or spread > 0.15:
@@ -276,18 +366,19 @@ class ForecastEngine:
                 "key": key,
                 "merchant": display_name(key),
                 "description_sample": last.get("description") or "",
-                "category": category,
+                "category": category or None,
                 "direction": direction,
                 "cadence": cadence,
                 "interval_days": interval_days,
                 "typical_amount": typical_amount,
-                "last_amount": round(amounts[-1], 2),
+                "last_amount": round(last["_amount"], 2),
                 "last_date": last["_date"].isoformat(),
                 "next_date": next_date.isoformat(),
                 "occurrences": len(group),
                 "confidence": confidence,
                 "active": active,
                 "monthly_equivalent": round(typical_amount * DAYS_PER_MONTH / interval_days, 2),
+                "_day_of_month": day_of_month,
             })
 
         items.sort(key=lambda i: i["monthly_equivalent"], reverse=True)
@@ -371,7 +462,18 @@ class ForecastEngine:
         if not transactions:
             return 0.0
 
-        end_date = _parse_date(transactions[-1].get("date"))
+        consolidated = account in (None, "all")
+        account_numbers = (
+            {
+                tx.get("account_number")
+                for tx in transactions
+                if tx.get("account_number")
+            }
+            if consolidated
+            else set()
+        )
+
+        end_date = _today()
         start_date = end_date - timedelta(days=BURN_WINDOW_DAYS)
 
         tx_keys = {
@@ -379,9 +481,24 @@ class ForecastEngine:
             for tx in transactions
         }
         canonical = _canonical_key_map(tx_keys | recurring_keys)
+        salary_dates = {
+            tx.get("date")
+            for tx in transactions
+            if tx.get("category") == "salary" and tx.get("date")
+        }
         window = []
         for tx in transactions:
             if not (start_date <= _parse_date(tx.get("date")) <= end_date):
+                continue
+            if consolidated:
+                if self._is_internal_transfer(tx, account_numbers):
+                    continue
+            elif (
+                tx.get("category") == "transfer"
+                and tx.get("date") in salary_dates
+            ):
+                # Card repayments made on payday are funded by salary and
+                # would otherwise skew the daily spending average.
                 continue
             key = normalize_description(tx.get("description") or "")
             if canonical.get(key, key) in recurring_keys:
@@ -475,6 +592,7 @@ class ForecastEngine:
                 item["typical_amount"] if item["direction"] == "in" else -item["typical_amount"]
             )
             occurrence = _parse_date(item["next_date"])
+            monthly_day = item.get("_day_of_month") or occurrence.day
             while occurrence <= horizon_end:
                 events[occurrence] = events.get(occurrence, 0.0) + signed
                 if (
@@ -486,7 +604,12 @@ class ForecastEngine:
                         "amount": item["typical_amount"],
                         "date": occurrence.isoformat(),
                     })
-                occurrence += timedelta(days=item["interval_days"])
+                if item["cadence"] == "monthly":
+                    occurrence = _next_monthly_date(
+                        occurrence, monthly_day, occurrence
+                    )
+                else:
+                    occurrence += timedelta(days=item["interval_days"])
         upcoming.sort(key=lambda u: u["date"])
 
         daily_burn = (

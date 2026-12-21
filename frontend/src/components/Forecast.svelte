@@ -4,6 +4,7 @@
     getBalanceForecast,
     getRecurringPayments,
     checkAffordability,
+    getStatements,
   } from '../lib/api.js';
   import { formatCurrency, formatDate } from '../lib/stores.js';
 
@@ -12,7 +13,31 @@
   let loading = true;
   let error = null;
 
+  let accounts = [];
+  let selectedAccount = 'all';
+
   $: activeRecurring = recurring?.items.filter((item) => item.active) ?? [];
+
+  async function loadForecast() {
+    loading = true;
+    error = null;
+    try {
+      [forecast, recurring] = await Promise.all([
+        getBalanceForecast(31, true, selectedAccount),
+        getRecurringPayments(3, selectedAccount),
+      ]);
+    } catch (err) {
+      error = err.message;
+    } finally {
+      loading = false;
+    }
+  }
+
+  function handleAccountChange() {
+    affordResult = null;
+    affordError = null;
+    loadForecast();
+  }
 
   // Affordability simulator state
   let affordAmount = '';
@@ -30,15 +55,16 @@
 
   onMount(async () => {
     try {
-      [forecast, recurring] = await Promise.all([
-        getBalanceForecast(31, true),
-        getRecurringPayments(),
-      ]);
+      const data = await getStatements();
+      accounts = [
+        ...new Set(
+          data.statements.map((s) => s.account_number).filter(Boolean)
+        ),
+      ];
     } catch (err) {
-      error = err.message;
-    } finally {
-      loading = false;
+      console.error('Failed to load accounts:', err);
     }
+    await loadForecast();
   });
 
   async function runAffordCheck() {
@@ -51,7 +77,11 @@
     affordChecking = true;
     affordResult = null;
     try {
-      affordResult = await checkAffordability(amount, parseInt(affordTiming, 10));
+      affordResult = await checkAffordability(
+        amount,
+        parseInt(affordTiming, 10),
+        selectedAccount
+      );
     } catch (err) {
       affordError = err.message;
     } finally {
@@ -98,7 +128,22 @@
 </script>
 
 <div class="p-6 h-full overflow-y-auto">
-  <h1 class="text-2xl font-bold mb-6 text-gray-800 dark:text-gray-100">Cashflow Forecast</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100">Cashflow Forecast</h1>
+    <label class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+      <span>Account</span>
+      <select
+        bind:value={selectedAccount}
+        on:change={handleAccountChange}
+        class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      >
+        <option value="all">All accounts</option>
+        {#each accounts as account}
+          <option value={account}>{account}</option>
+        {/each}
+      </select>
+    </label>
+  </div>
 
   {#if loading}
     <div class="flex items-center justify-center h-64">
@@ -244,6 +289,10 @@
               </tbody>
             </table>
           </div>
+          <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+            <span class="text-green-600 dark:text-green-400">&#8593;</span> Money in (income)
+            <span class="ml-4 text-red-600 dark:text-red-400">&#8595;</span> Money out (expense)
+          </p>
         {/if}
       </div>
 

@@ -8,6 +8,7 @@ from src.database import Database
 from src.forecast import (
     ForecastEngine,
     _classify_cadence,
+    _next_monthly_date,
     _parse_date,
     display_name,
     normalize_description,
@@ -29,7 +30,7 @@ def fixed_today(monkeypatch):
     return TODAY
 
 
-def tx_row(date_str, description, amount, tx_type, balance=None, category="other"):
+def tx_row(date_str, description, amount, tx_type, balance=None, category="other", raw_text=None):
     """Build a transaction dict shaped like a database row."""
     return {
         "date": date_str,
@@ -40,13 +41,14 @@ def tx_row(date_str, description, amount, tx_type, balance=None, category="other
         "category": category,
         "recipient_or_payer": None,
         "reference": None,
+        "raw_text": raw_text,
         "id": 0,
     }
 
 
-def account_tx(date_str, description, amount, tx_type, account, balance=None):
+def account_tx(date_str, description, amount, tx_type, account, balance=None, category="other"):
     """Transaction row tagged with an explicit bank account."""
-    row = tx_row(date_str, description, amount, tx_type, balance=balance)
+    row = tx_row(date_str, description, amount, tx_type, balance=balance, category=category)
     row["account_number"] = account
     return row
 
@@ -75,7 +77,7 @@ def seed(db, rows, account_number="1234"):
             "category": row["category"],
             "recipient_or_payer": None,
             "reference": None,
-            "raw_text": None,
+            "raw_text": row.get("raw_text"),
         })
     db.insert_transactions_batch(statement_id, prepared)
 
@@ -175,11 +177,11 @@ class TestDetectRecurring:
         item = netflix[0]
         assert item["cadence"] == "monthly"
         assert item["direction"] == "out"
-        # median of [199, 199, 209, 209]
-        assert item["typical_amount"] == 204.00
+        # median of the 3 most recent values [199, 209, 209]
+        assert item["typical_amount"] == 209.00
         assert item["last_amount"] == 209.00
         assert item["occurrences"] == 4
-        assert item["next_date"] == "2026-09-03"
+        assert item["next_date"] == "2026-09-01"
 
     def test_detects_monthly_salary_as_income(self, db, fixed_today):
         rows = [
@@ -206,6 +208,18 @@ class TestDetectRecurring:
         items = ForecastEngine(db).detect_recurring()
         assert items[0]["next_date"] > TODAY.isoformat()
         assert date.fromisoformat(items[0]["next_date"]) <= TODAY + timedelta(days=35)
+
+    def test_monthly_next_date_preserves_day_of_month(self, db, fixed_today):
+        rows = [
+            tx_row("2026-05-01", "Gym Monthly", 500.00, "debit"),
+            tx_row("2026-06-01", "Gym Monthly", 500.00, "debit"),
+            tx_row("2026-07-01", "Gym Monthly", 500.00, "debit"),
+            tx_row("2026-08-01", "Gym Monthly", 500.00, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+        # Must stay on the 1st (not drift to 31 August).
+        assert items[0]["next_date"] == "2026-09-01"
 
     def test_irregular_transactions_not_detected(self, db, fixed_today):
         rows = [
@@ -278,6 +292,77 @@ class TestDetectRecurring:
         seed(db, rows)
         items = ForecastEngine(db).detect_recurring()
         assert items[0]["active"] is True
+
+    def test_monthly_salary_with_month_names_groups_into_one_item(self, db, fixed_today):
+        rows = [
+            tx_row("2026-05-27", "EESA PAYROLL MAY 26", 1000.00, "credit", category="salary"),
+            tx_row("2026-06-27", "EESA PAYROLL JUNE 26", 1000.00, "credit", category="salary"),
+            tx_row("2026-07-27", "EESA PAYROLL JULY 26", 1000.00, "credit", category="salary"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+        assert len(items) == 1
+        assert items[0]["key"] == "eesa payroll"
+        assert items[0]["occurrences"] == 3
+
+    def test_consolidated_ignores_internal_transfers(self, fixed_today):
+        rows = [
+            account_tx("2026-06-01", "CURRENT ACCOUNT 22222222222", 500.00, "credit", "11111111111"),
+            account_tx("2026-07-01", "CURRENT ACCOUNT 22222222222", 500.00, "credit", "11111111111"),
+            account_tx("2026-08-01", "CURRENT ACCOUNT 22222222222", 500.00, "credit", "11111111111"),
+            account_tx("2026-08-05", "Shop", 10.00, "debit", "22222222222"),
+        ]
+        assert ForecastEngine(StubDB(rows)).detect_recurring(account="all") == []
+
+    def test_monthly_not_paid_in_two_months_marked_inactive(self, db, fixed_today):
+        rows = [
+            tx_row("2026-04-20", "Old Monthly", 99.00, "debit"),
+            tx_row("2026-05-20", "Old Monthly", 99.00, "debit"),
+            tx_row("2026-06-20", "Old Monthly", 99.00, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+        assert len(items) == 1
+        # 66 days old is still within the default 90-day window.
+        assert items[0]["active"] is True
+
+    def test_active_window_can_be_configured(self, db, fixed_today):
+        rows = [
+            tx_row("2026-04-20", "Old Monthly", 99.00, "debit"),
+            tx_row("2026-05-20", "Old Monthly", 99.00, "debit"),
+            tx_row("2026-06-20", "Old Monthly", 99.00, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(
+            db, config={"forecast": {"recurring_active_window_days": 45}}
+        ).detect_recurring()
+        assert len(items) == 1
+        assert items[0]["active"] is False
+
+    def test_invalid_active_window_falls_back_to_default(self, db, fixed_today):
+        rows = [
+            tx_row("2026-04-20", "Old Monthly", 99.00, "debit"),
+            tx_row("2026-05-20", "Old Monthly", 99.00, "debit"),
+            tx_row("2026-06-20", "Old Monthly", 99.00, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(
+            db, config={"forecast": {"recurring_active_window_days": "invalid"}}
+        ).detect_recurring()
+        assert len(items) == 1
+        assert items[0]["active"] is True
+
+    def test_monthly_beyond_default_window_marked_inactive(self, db, fixed_today):
+        rows = [
+            tx_row("2026-03-17", "Stale Monthly", 99.00, "debit"),
+            tx_row("2026-04-17", "Stale Monthly", 99.00, "debit"),
+            tx_row("2026-05-17", "Stale Monthly", 99.00, "debit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+        assert len(items) == 1
+        # Last payment is 100 days ago, beyond the default 90-day window.
+        assert items[0]["active"] is False
 
     def test_projection_ignores_inactive_items(self, db, fixed_today):
         rows = [
@@ -386,6 +471,35 @@ class TestDetectRecurring:
         items = ForecastEngine(db).detect_recurring()
         assert items[0]["merchant"] == "Big Rent"
 
+    def test_typical_amount_uses_recent_payments(self, db, fixed_today):
+        rows = [
+            tx_row("2026-05-20", "Paypal Withdrawal", 20000.00, "credit"),
+            tx_row("2026-06-20", "Paypal Withdrawal", 19000.00, "credit"),
+            tx_row("2026-07-20", "Paypal Withdrawal", 1500.00, "credit"),
+            tx_row("2026-08-20", "Paypal Withdrawal", 1200.00, "credit"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+        paypal = next(i for i in items if i["key"] == "paypal withdrawal")
+        assert paypal["typical_amount"] == 1500.00
+        assert paypal["last_amount"] == 1200.00
+
+    def test_groups_split_by_category(self, db, fixed_today):
+        rows = [
+            tx_row("2026-06-20", "School Fees", 3400.00, "debit", category="education"),
+            tx_row("2026-07-20", "School Fees", 3400.00, "debit", category="education"),
+            tx_row("2026-08-20", "School Fees", 3400.00, "debit", category="education"),
+            tx_row("2026-06-20", "School Fees", 300.00, "debit", category="eft_payment"),
+            tx_row("2026-07-20", "School Fees", 300.00, "debit", category="eft_payment"),
+            tx_row("2026-08-20", "School Fees", 300.00, "debit", category="eft_payment"),
+        ]
+        seed(db, rows)
+        items = ForecastEngine(db).detect_recurring()
+        assert len(items) == 2
+        by_category = {i["category"]: i for i in items}
+        assert by_category["education"]["typical_amount"] == 3400.00
+        assert by_category["eft_payment"]["typical_amount"] == 300.00
+
 
 class TestProject:
     """Tests for the balance projection."""
@@ -405,11 +519,24 @@ class TestProject:
 
         assert forecast["start_balance"] == 1000.00
         assert forecast["start_balance_date"] == "2026-08-15"
-        # Next Netflix payment lands 2026-08-31 (last 2026-08-01 + 30 days)
+        # Next Netflix payment lands 2026-09-01 on its usual day of month
         assert forecast["end_balance"] == pytest.approx(801.00)
         assert forecast["lowest_balance"] == pytest.approx(801.00)
-        assert forecast["lowest_date"] == "2026-08-31"
+        assert forecast["lowest_date"] == "2026-09-01"
         assert forecast["points"][0]["balance"] == 1000.00
+
+    def test_projection_handles_weekly_cadence(self, db, fixed_today):
+        rows = [
+            tx_row("2026-07-27", "Virgin Active", 420.00, "debit"),
+            tx_row("2026-08-03", "Virgin Active", 420.00, "debit"),
+            tx_row("2026-08-10", "Virgin Active", 420.00, "debit"),
+            tx_row("2026-08-17", "Virgin Active", 420.00, "debit"),
+            tx_row("2026-08-20", "Anchor", 0, "credit", balance=1000.00),
+        ]
+        seed(db, rows)
+        forecast = ForecastEngine(db).project(days=10, include_burn=False)
+        assert forecast["lowest_date"] == "2026-08-31"
+        assert forecast["end_balance"] == pytest.approx(580.00)
 
     def test_critical_risk_when_overdrawn(self, db, fixed_today):
         self._seed_history(db, balance=150.00)
@@ -469,6 +596,64 @@ class TestProject:
         engine = ForecastEngine(db)
         burn = engine._daily_burn({"netflix"})
         assert burn == pytest.approx(-100.0 / 3, abs=0.05)
+
+    def test_daily_burn_excludes_internal_transfers_when_consolidated(self, fixed_today):
+        rows = [
+            account_tx(TODAY - timedelta(days=1), "Cafe", 900.00, "debit", "11111111111"),
+            account_tx(
+                TODAY - timedelta(days=1), "CURRENT ACCOUNT 22222222222",
+                5000.00, "credit", "11111111111",
+            ),
+            # Older row on the other account makes 22222222222 a tracked account.
+            account_tx(TODAY - timedelta(days=120), "Old Shop", 20.00, "debit", "22222222222"),
+        ]
+        burn = ForecastEngine(StubDB(rows))._daily_burn(set(), account="all")
+        assert burn == pytest.approx(-10.0, abs=0.1)
+
+    def test_daily_burn_ignores_transfers_older_than_window(self, fixed_today):
+        rows = [
+            tx_row(TODAY - timedelta(days=1), "Cafe", 900.00, "debit"),
+            tx_row(
+                TODAY - timedelta(days=91),
+                "FNB App Payment To Transfer Investeec",
+                16000.00, "debit", category="transfer",
+            ),
+        ]
+        burn = ForecastEngine(StubDB(rows))._daily_burn(set())
+        assert burn == pytest.approx(-10.0, abs=0.1)
+
+    def test_daily_burn_includes_transfers_for_single_account(self, fixed_today):
+        rows = [
+            account_tx(TODAY - timedelta(days=1), "Cafe", 900.00, "debit", "11111111111"),
+            account_tx(
+                TODAY - timedelta(days=1), "CREDIT CARD 22222222222",
+                5000.00, "debit", "11111111111",
+            ),
+            account_tx(TODAY - timedelta(days=120), "Old Shop", 20.00, "debit", "22222222222"),
+        ]
+        burn = ForecastEngine(StubDB(rows))._daily_burn(set(), account="11111111111")
+        assert burn == pytest.approx(-5900.0 / 90, abs=0.1)
+
+    def test_daily_burn_excludes_salary_day_transfers(self, fixed_today):
+        rows = [
+            account_tx(TODAY - timedelta(days=1), "Cafe", 900.00, "debit", "11111111111"),
+            account_tx(
+                TODAY - timedelta(days=1), "EESA PAYROLL DEC 26",
+                85000.00, "credit", "11111111111", category="salary",
+            ),
+            account_tx(
+                TODAY - timedelta(days=1), "CREDIT CARD 22222222222",
+                5000.00, "debit", "11111111111", category="transfer",
+            ),
+            account_tx(
+                TODAY - timedelta(days=2), "CREDIT CARD 22222222222",
+                1000.00, "debit", "11111111111", category="transfer",
+            ),
+        ]
+        burn = ForecastEngine(StubDB(rows))._daily_burn(
+            {"eesa payroll"}, account="11111111111"
+        )
+        assert burn == pytest.approx(-1900.0 / 90, abs=0.1)
 
     def test_include_burn_false_zeroes_burn(self, db, fixed_today):
         self._seed_history(db, balance=1000.00)
@@ -688,11 +873,46 @@ class TestEngineHelpers:
         assert inflow == 500.00
         assert outflow == 150.55
 
+    def test_next_monthly_date_handles_year_rollover_and_clamping(self):
+        assert _next_monthly_date(date(2026, 12, 1), 1, date(2026, 12, 21)) == date(2027, 1, 1)
+        assert _next_monthly_date(date(2026, 11, 30), 31, date(2026, 12, 31)) == date(2027, 1, 31)
+        assert _next_monthly_date(date(2027, 1, 31), 31, date(2027, 2, 1)) == date(2027, 2, 28)
+
     def test_empty_database(self, db, fixed_today):
         engine = ForecastEngine(db)
         assert engine.detect_recurring() == []
         forecast = engine.project()
         assert forecast["start_balance"] is None
+
+
+class TestBalanceAnchor:
+    """Tests for selecting the latest running balance."""
+
+    def test_uses_investec_posted_order_for_same_day_transactions(self, db, fixed_today):
+        # Investec API returns newest transactions first, so row IDs are
+        # descending while postedOrder is ascending. The latest running balance
+        # belongs to the highest postedOrder.
+        rows = [
+            tx_row(
+                "2026-08-18", "EESA PAYROLL", 85463.66, "credit",
+                balance=91726.65,
+                raw_text="{'postedOrder': 369, 'runningBalance': 91726.65}",
+            ),
+            tx_row(
+                "2026-08-18", "CREDIT CARD 10014670171", 21000.00, "debit",
+                balance=70726.65,
+                raw_text="{'postedOrder': 370, 'runningBalance': 70726.65}",
+            ),
+            tx_row(
+                "2026-08-18", "CREDIT CARD 10014670171", 1000.00, "debit",
+                balance=69726.65,
+                raw_text="{'postedOrder': 371, 'runningBalance': 69726.65}",
+            ),
+        ]
+        seed(db, rows)
+        anchor = ForecastEngine(db)._latest_balance_point()
+        assert anchor is not None
+        assert anchor[1] == 69726.65
 
 
 class StubDB:

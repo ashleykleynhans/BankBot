@@ -429,6 +429,11 @@ paths:
   statements_dir: ./statements
   database: ./data/statements.db
 
+# Cashflow forecast settings
+forecast:
+  # Hide recurring payments not paid within this many days
+  recurring_active_window_days: 90
+
 # Transaction categories (customize as needed)
 categories:
   - doctor

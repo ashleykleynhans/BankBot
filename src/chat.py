@@ -131,9 +131,11 @@ class ChatInterface:
         backend: LLMBackend | None = None,
         host: str = "localhost",
         port: int = 11434,
-        model: str = "llama3.2"
+        model: str = "llama3.2",
+        config: dict | None = None,
     ):
         self.db = db
+        self.config = config or {}
         self._backend = backend
         if self._backend is None:
             from .llm_backend import OpenAIBackend
@@ -1045,7 +1047,7 @@ Answer concisely and directly."""
     def _forecast_engine_instance(self) -> ForecastEngine:
         """Lazily create the forecast engine for this chat session."""
         if self._forecast_engine is None:
-            self._forecast_engine = ForecastEngine(self.db)
+            self._forecast_engine = ForecastEngine(self.db, config=self.config)
         return self._forecast_engine
 
     @staticmethod
