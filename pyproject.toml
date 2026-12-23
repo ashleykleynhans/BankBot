@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bankbot"
-version = "0.7.0"
+version = "0.7.1"
 description = "BankBot - Parse and query your bank statements with a local AI"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,7 +15,7 @@ dependencies = [
     "pytesseract>=0.3.13",
     "pillow>=13.0.0",
     "watchdog>=7.1.1",
-    "openai>=3.74.0",
+    "openai>=3.74.1",
     "rich>=15.0.0",
     "pyyaml>=6.0.5",
     "fastapi>=0.168.3",
