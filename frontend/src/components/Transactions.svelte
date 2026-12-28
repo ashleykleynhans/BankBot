@@ -14,7 +14,7 @@
 
   // Generate unique color for each category using HSL
   // Uses golden angle to distribute hues evenly for any number of categories
-  let categoryColorMap = new Map();
+  let categoryColorMap = $state.raw(new Map());
 
   function hslToRgb(h, s, l) {
     const c = (1 - Math.abs(2 * l - 1)) * s;
@@ -77,48 +77,50 @@
       .join(' ');
   }
 
-  let transactions = [];
-  let total = 0;
-  let loading = true;
-  let error = null;
+  let transactions = $state([]);
+  let total = $state(0);
+  let loading = $state(true);
+  let error = $state(null);
 
-  let searchQuery = '';
+  let searchQuery = $state('');
   let searchTimeout;
 
-  let categories = [];
-  let selectedCategory = '';
+  let categories = $state([]);
+  let selectedCategory = $state('');
 
-  let statements = [];
-  let selectedStatement = '';
-  let selectedYear = '';
-  let selectedMonth = '';
+  let statements = $state([]);
+  let selectedStatement = $state('');
+  let selectedYear = $state('');
+  let selectedMonth = $state('');
 
   // Generate available years and months from statements
-  $: availableYears = [...new Set(statements.map(s => {
+  let availableYears = $derived([...new Set(statements.map(s => {
     const date = s.statement_date || '';
     return date.substring(0, 4);
-  }).filter(y => y))].sort().reverse();
+  }).filter(y => y))].sort().reverse());
 
-  $: availableMonths = selectedYear
-    ? [...new Set(statements
-        .filter(s => (s.statement_date || '').startsWith(selectedYear))
-        .map(s => (s.statement_date || '').substring(5, 7))
-      )].sort()
-    : [];
+  let availableMonths = $derived(
+    selectedYear
+      ? [...new Set(statements
+          .filter(s => (s.statement_date || '').startsWith(selectedYear))
+          .map(s => (s.statement_date || '').substring(5, 7))
+        )].sort()
+      : []
+  );
 
   const monthNames = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const PAGE_SIZE = 20;
-  let pageNum = 0;
-  let savedPageNum = 0;  // Remember page position before search/filter
+  let pageNum = $state(0);
+  let savedPageNum = $state(0);  // Remember page position before search/filter
 
-  $: totalPages = Math.ceil(total / PAGE_SIZE);
-  $: canGoBack = pageNum > 0;
-  $: canGoForward = pageNum < totalPages - 1;
+  let totalPages = $derived(Math.ceil(total / PAGE_SIZE));
+  let canGoBack = $derived(pageNum > 0);
+  let canGoForward = $derived(pageNum < totalPages - 1);
 
   // Generate visible page numbers for pagination
   // Shows: first, ..., pages around current, ..., last
-  $: visiblePages = (() => {
+  let visiblePages = $derived.by(() => {
     if (totalPages <= 7) {
       // Show all pages if 7 or fewer
       return Array.from({ length: totalPages }, (_, i) => i);
@@ -164,7 +166,7 @@
     }
 
     return pages;
-  })();
+  });
 
   onMount(async () => {
     await Promise.all([loadCategories(), loadStatements()]);
@@ -397,7 +399,7 @@
     }
   }
 
-  let jumpToPage = '';
+  let jumpToPage = $state('');
 
   function handleJumpToPage() {
     const page = parseInt(jumpToPage, 10);
@@ -451,13 +453,13 @@
         <input
           type="text"
           bind:value={searchQuery}
-          on:input={handleSearchInput}
+          oninput={handleSearchInput}
           placeholder="Search transactions, recipients, or amounts..."
           class="w-full px-4 py-2 pr-10 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         {#if searchQuery}
           <button
-            on:click={() => { searchQuery = ''; handleSearch(); }}
+            onclick={() => { searchQuery = ''; handleSearch(); }}
             class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             title="Clear search and return to previous page"
           >
@@ -471,7 +473,7 @@
       <!-- Category filter -->
       <select
         bind:value={selectedCategory}
-        on:change={handleCategoryChange}
+        onchange={handleCategoryChange}
         class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         <option value="">All Categories</option>
@@ -486,7 +488,7 @@
       <!-- Year filter -->
       <select
         bind:value={selectedYear}
-        on:change={handleYearChange}
+        onchange={handleYearChange}
         class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         <option value="">All Years</option>
@@ -498,7 +500,7 @@
       <!-- Month filter -->
       <select
         bind:value={selectedMonth}
-        on:change={handleMonthChange}
+        onchange={handleMonthChange}
         disabled={!selectedYear}
         class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
       >
@@ -511,7 +513,7 @@
       <!-- Statement filter -->
       <select
         bind:value={selectedStatement}
-        on:change={handleStatementChange}
+        onchange={handleStatementChange}
         class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         <option value="">All Statements</option>
@@ -530,7 +532,7 @@
         <button
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium text-white cursor-pointer transition-all hover:scale-105"
           style="background: {getCategoryStyle(selectedCategory).background}; box-shadow: {getCategoryStyle(selectedCategory).boxShadow};"
-          on:click={clearFilter}
+          onclick={clearFilter}
         >
           {formatCategoryName(selectedCategory)}
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -541,7 +543,7 @@
       {#if selectedStatement}
         <button
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium text-white cursor-pointer transition-all hover:scale-105 bg-indigo-600"
-          on:click={clearFilter}
+          onclick={clearFilter}
         >
           Statement #{selectedStatement}
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -552,7 +554,7 @@
       {#if selectedYear}
         <button
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium text-white cursor-pointer transition-all hover:scale-105 bg-emerald-600"
-          on:click={clearFilter}
+          onclick={clearFilter}
         >
           {selectedYear}{selectedMonth ? ` ${monthNames[parseInt(selectedMonth)]}` : ''}
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -595,7 +597,7 @@
         Showing {transactions.length} of {total} transactions
       </div>
       <button
-        on:click={handleExport}
+        onclick={handleExport}
         disabled={loading || total === 0}
         class="px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
         title="Export {total} transactions as CSV"
@@ -650,7 +652,7 @@
                   {#if tx.statement_number}
                     <button
                       class="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
-                      on:click={() => filterByStatement(tx.statement_number)}
+                      onclick={() => filterByStatement(tx.statement_number)}
                       title="View all transactions from statement #{tx.statement_number}"
                     >
                       #{tx.statement_number}
@@ -669,7 +671,7 @@
                   <button
                     class="category-badge"
                     style="background: {getCategoryStyle(tx.category).background}; box-shadow: {getCategoryStyle(tx.category).boxShadow};"
-                    on:click={() => filterByCategory(tx.category)}
+                    onclick={() => filterByCategory(tx.category)}
                     title="View all {formatCategoryName(tx.category)} transactions"
                   >
                     {formatCategoryName(tx.category)}
@@ -700,14 +702,14 @@
             <input
               type="number"
               bind:value={jumpToPage}
-              on:keydown={handleJumpKeydown}
+              onkeydown={handleJumpKeydown}
               placeholder="#"
               min="1"
               max={totalPages}
               class="w-14 px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <button
-              on:click={handleJumpToPage}
+              onclick={handleJumpToPage}
               class="px-2 py-1 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
               title="Go to page"
             >
@@ -719,7 +721,7 @@
         <div class="flex items-center gap-1 order-1 sm:order-2">
           <!-- First page -->
           <button
-            on:click={() => goToPage(0)}
+            onclick={() => goToPage(0)}
             disabled={!canGoBack}
             class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
             title="First page"
@@ -729,7 +731,7 @@
 
           <!-- Previous page -->
           <button
-            on:click={() => goToPage(pageNum - 1)}
+            onclick={() => goToPage(pageNum - 1)}
             disabled={!canGoBack}
             class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
             title="Previous page"
@@ -743,7 +745,7 @@
               <span class="px-2 py-1.5 text-sm text-gray-400 dark:text-gray-500">...</span>
             {:else}
               <button
-                on:click={() => goToPage(page)}
+                onclick={() => goToPage(page)}
                 class="px-3 py-1.5 text-sm border rounded-lg transition-colors
                   {page === pageNum
                     ? 'bg-blue-500 text-white border-blue-500'
@@ -756,7 +758,7 @@
 
           <!-- Next page -->
           <button
-            on:click={() => goToPage(pageNum + 1)}
+            onclick={() => goToPage(pageNum + 1)}
             disabled={!canGoForward}
             class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
             title="Next page"
@@ -766,7 +768,7 @@
 
           <!-- Last page -->
           <button
-            on:click={() => goToPage(totalPages - 1)}
+            onclick={() => goToPage(totalPages - 1)}
             disabled={!canGoForward}
             class="px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed"
             title="Last page"

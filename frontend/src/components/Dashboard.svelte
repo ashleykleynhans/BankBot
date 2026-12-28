@@ -9,12 +9,12 @@
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
 
-  let months = [];
-  let selectedMonth = '';
-  let stats = null;
-  let categorySummary = null;
-  let loading = true;
-  let error = null;
+  let months = $state([]);
+  let selectedMonth = $state('');
+  let stats = $state(null);
+  let categorySummary = $state(null);
+  let loading = $state(true);
+  let error = $state(null);
 
   function formatMonth(month) {
     const [year, monthNumber] = month.split('-');
@@ -68,8 +68,7 @@
     await loadData();
   });
 
-  function handleCategorySelect(event) {
-    const { category } = event.detail;
+  function handleCategorySelect(category) {
     filterCategory.set(category);
     filterSource.set('dashboard');
     currentPage.set('transactions');
@@ -86,7 +85,7 @@
         <select
           id="dashboard-month"
           bind:value={selectedMonth}
-          on:change={loadData}
+          onchange={loadData}
           disabled={loading}
           class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
         >
@@ -158,7 +157,7 @@
     {#if categorySummary?.categories?.length > 0}
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
         <h2 class="text-lg font-semibold mb-4 text-gray-800 dark:text-gray-100">Spending by Category</h2>
-        <CategoryChart categories={categorySummary.categories} on:select={handleCategorySelect} />
+        <CategoryChart categories={categorySummary.categories} onselect={handleCategorySelect} />
       </div>
     {/if}
   {/if}

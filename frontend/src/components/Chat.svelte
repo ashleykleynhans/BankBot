@@ -1,5 +1,5 @@
 <script>
-  import { onMount, afterUpdate } from 'svelte';
+  import { onMount } from 'svelte';
   import {
     connect,
     disconnect,
@@ -16,9 +16,9 @@
   } from '../lib/websocket.js';
   import ChatMessage from './ChatMessage.svelte';
 
-  let inputText = '';
-  let messagesContainer;
-  let inputElement;
+  let inputText = $state('');
+  let messagesContainer = $state();
+  let inputElement = $state();
 
   onMount(() => {
     connect();
@@ -26,7 +26,10 @@
   });
 
   // Auto-scroll to bottom on new messages, refocus input when ready
-  afterUpdate(() => {
+  $effect(() => {
+    $messages.length;
+    $isThinking;
+    $isConnected;
     if (messagesContainer) {
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
     }
@@ -56,7 +59,7 @@
   }
 </script>
 
-<svelte:window on:keydown={handleGlobalKeyDown} />
+<svelte:window onkeydown={handleGlobalKeyDown} />
 
 <div class="flex flex-col h-full">
   <!-- Header -->
@@ -85,7 +88,7 @@
       {#if $messages.length > 0}
         <button
           class="text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-          on:click={clearMessages}
+          onclick={clearMessages}
         >
           Clear
         </button>
@@ -163,7 +166,7 @@
 
   <!-- Input -->
   <form
-    on:submit={handleSubmit}
+    onsubmit={handleSubmit}
     class="p-4 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800"
   >
     <div class="flex gap-3">
@@ -171,7 +174,7 @@
         type="text"
         bind:this={inputElement}
         bind:value={inputText}
-        on:keydown={handleKeyDown}
+        onkeydown={handleKeyDown}
         placeholder={$isConnected ? 'Type your question...' : 'Connecting...'}
         disabled={!$isConnected || $isThinking}
         class="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"

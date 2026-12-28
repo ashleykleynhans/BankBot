@@ -4,11 +4,11 @@
   import { formatCurrency, currentPage, filterCategory, filterSource } from '../lib/stores.js';
   import PieChart from './PieChart.svelte';
 
-  let statements = [];
-  let selectedStatementNumber = null;
-  let analytics = null;
-  let loading = true;
-  let error = null;
+  let statements = $state([]);
+  let selectedStatementNumber = $state(null);
+  let analytics = $state(null);
+  let loading = $state(true);
+  let error = $state(null);
 
   onMount(async () => {
     try {
@@ -45,8 +45,7 @@
     }
   }
 
-  function handleCategorySelect(event) {
-    const { category } = event.detail;
+  function handleCategorySelect(category) {
     filterCategory.set(category);
     filterSource.set('analytics');
     currentPage.set('transactions');
@@ -61,21 +60,25 @@
   }
 
   // Prepare data for pie chart
-  $: pieData = (analytics?.categories || [])
-    .filter(c => c.total_debits > 0)
-    .map(c => ({
-      category: c.category,
-      value: c.total_debits,
-      count: c.count
-    }));
+  let pieData = $derived(
+    (analytics?.categories || [])
+      .filter(c => c.total_debits > 0)
+      .map(c => ({
+        category: c.category,
+        value: c.total_debits,
+        count: c.count
+      }))
+  );
 
   // Find top category
-  $: topCategory = pieData.length > 0
-    ? pieData.reduce((a, b) => a.value > b.value ? a : b)
-    : null;
+  let topCategory = $derived(
+    pieData.length > 0
+      ? pieData.reduce((a, b) => a.value > b.value ? a : b)
+      : null
+  );
 
   // Format header with month and statement number
-  $: headerSubtitle = (() => {
+  let headerSubtitle = $derived.by(() => {
     if (!analytics) return '';
     const num = analytics.statement_number || '';
     const date = analytics.statement_date
@@ -85,7 +88,7 @@
     if (num) return `Statement #${num}`;
     if (date) return date;
     return '';
-  })();
+  });
 </script>
 
 <div class="p-6 h-full overflow-y-auto">
@@ -102,7 +105,7 @@
       <select
         class="px-4 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
         value={selectedStatementNumber}
-        on:change={handleStatementChange}
+        onchange={handleStatementChange}
       >
         {#each statements as stmt}
           <option value={stmt.statement_number}>
@@ -171,7 +174,7 @@
     {#if pieData.length > 0}
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
         <h2 class="text-lg font-semibold mb-6 text-gray-800 dark:text-gray-100">Spending Breakdown</h2>
-        <PieChart data={pieData} on:select={handleCategorySelect} />
+        <PieChart data={pieData} onselect={handleCategorySelect} />
       </div>
     {:else}
       <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6 text-center text-gray-500 dark:text-gray-400">

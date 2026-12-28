@@ -3,29 +3,29 @@
   import { getBudgets, getBudgetSummary, createBudget, updateBudget, deleteBudget, getCategories, exportBudgets, importBudgets, deleteAllBudgets } from '../lib/api.js';
   import { formatCurrency } from '../lib/stores.js';
 
-  let budgets = [];
-  let budgetSummary = null;
-  let categories = [];
-  let loading = true;
-  let error = null;
-  let saving = false;
+  let budgets = $state([]);
+  let budgetSummary = $state(null);
+  let categories = $state([]);
+  let loading = $state(true);
+  let error = $state(null);
+  let saving = $state(false);
 
   // Form state
-  let selectedCategory = '';
-  let budgetAmount = '';
+  let selectedCategory = $state('');
+  let budgetAmount = $state('');
 
   // Edit state
-  let editingCategory = null;
-  let editAmount = '';
+  let editingCategory = $state(null);
+  let editAmount = $state('');
 
   // Import/export state
-  let importing = false;
-  let exporting = false;
-  let clearing = false;
-  let fileInput;
+  let importing = $state(false);
+  let exporting = $state(false);
+  let clearing = $state(false);
+  let fileInput = $state();
 
   // Modal state
-  let modal = {
+  let modal = $state({
     show: false,
     type: 'confirm', // 'confirm' | 'info'
     title: '',
@@ -33,10 +33,10 @@
     confirmText: 'Confirm',
     confirmClass: 'bg-blue-600 hover:bg-blue-700',
     onConfirm: null
-  };
+  });
 
   // Pending import data
-  let pendingImport = null;
+  let pendingImport = $state(null);
 
   function showConfirmModal(title, message, onConfirm, { confirmText = 'Confirm', danger = false } = {}) {
     modal = {
@@ -97,7 +97,8 @@
     }
   }
 
-  async function handleSubmit() {
+  async function handleSubmit(event) {
+    event.preventDefault();
     if (!selectedCategory || !budgetAmount) return;
 
     saving = true;
@@ -141,7 +142,8 @@
     editAmount = '';
   }
 
-  async function handleEdit() {
+  async function handleEdit(event) {
+    event.preventDefault();
     if (!editingCategory || !editAmount) return;
 
     saving = true;
@@ -326,17 +328,17 @@
   }
 
   // Categories that don't have budgets yet
-  $: availableCategories = categories.filter(
-    cat => !budgets.find(b => b.category === cat)
+  let availableCategories = $derived(
+    categories.filter(cat => !budgets.find(b => b.category === cat))
   );
 
   // Pre-populate amount when selecting an existing budget to update
-  $: {
+  $effect(() => {
     const existingBudget = budgets.find(b => b.category === selectedCategory);
     if (existingBudget) {
       budgetAmount = existingBudget.amount.toString();
     }
-  }
+  });
 </script>
 
 <!-- Modal -->
@@ -345,8 +347,8 @@
     <!-- Backdrop -->
     <div
       class="absolute inset-0 bg-black/50 backdrop-blur-sm"
-      on:click={closeModal}
-      on:keydown={(e) => e.key === 'Escape' && closeModal()}
+      onclick={closeModal}
+      onkeydown={(e) => e.key === 'Escape' && closeModal()}
       role="button"
       tabindex="0"
     ></div>
@@ -365,14 +367,14 @@
       <div class="flex justify-end gap-3 px-6 py-4 bg-gray-50 dark:bg-gray-700/50">
         {#if modal.type === 'confirm'}
           <button
-            on:click={closeModal}
+            onclick={closeModal}
             class="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-500 transition-colors"
           >
             Cancel
           </button>
         {/if}
         <button
-          on:click={handleModalConfirm}
+          onclick={handleModalConfirm}
           class="px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors {modal.confirmClass}"
         >
           {modal.confirmText}
@@ -392,11 +394,11 @@
         type="file"
         accept=".json"
         bind:this={fileInput}
-        on:change={handleImport}
+        onchange={handleImport}
         class="hidden"
       />
       <button
-        on:click={triggerImport}
+        onclick={triggerImport}
         disabled={importing}
         class="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg transition-colors disabled:opacity-50"
         title="Import budgets from JSON file"
@@ -407,7 +409,7 @@
         {importing ? 'Importing...' : 'Import'}
       </button>
       <button
-        on:click={handleExport}
+        onclick={handleExport}
         disabled={exporting || budgets.length === 0}
         class="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg transition-colors disabled:opacity-50"
         title="Export budgets to JSON file"
@@ -418,7 +420,7 @@
         {exporting ? 'Exporting...' : 'Export'}
       </button>
       <button
-        on:click={handleClearAll}
+        onclick={handleClearAll}
         disabled={clearing || budgets.length === 0}
         class="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-red-100 dark:bg-red-900/30 hover:bg-red-200 dark:hover:bg-red-900/50 text-red-700 dark:text-red-400 rounded-lg transition-colors disabled:opacity-50"
         title="Delete all budgets"
@@ -458,7 +460,7 @@
   <!-- Add Budget Form -->
   <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-6">
     <h2 class="text-lg font-semibold mb-4 text-gray-800 dark:text-gray-100">Add Budget</h2>
-    <form on:submit|preventDefault={handleSubmit} class="flex flex-col sm:flex-row gap-4">
+    <form onsubmit={handleSubmit} class="flex flex-col sm:flex-row gap-4">
       <select
         bind:value={selectedCategory}
         class="flex-1 px-4 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
@@ -500,7 +502,7 @@
       {#if selectedCategory}
         <button
           type="button"
-          on:click={() => { selectedCategory = ''; budgetAmount = ''; }}
+          onclick={() => { selectedCategory = ''; budgetAmount = ''; }}
           class="px-4 py-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 font-medium transition-colors"
         >
           Cancel
@@ -555,7 +557,7 @@
               </span>
               <div class="flex items-center gap-3">
                 {#if editingCategory === item.category}
-                  <form on:submit|preventDefault={handleEdit} class="flex items-center gap-2">
+                  <form onsubmit={handleEdit} class="flex items-center gap-2">
                     <div class="relative">
                       <span class="absolute left-2 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 text-xs">R</span>
                       <input
@@ -579,7 +581,7 @@
                     </button>
                     <button
                       type="button"
-                      on:click={cancelEdit}
+                      onclick={cancelEdit}
                       class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                       title="Cancel"
                     >
@@ -593,7 +595,7 @@
                     {formatCurrency(item.actual)} / {formatCurrency(item.budget)}
                   </span>
                   <button
-                    on:click={() => startEdit(item.category, item.budget)}
+                    onclick={() => startEdit(item.category, item.budget)}
                     class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-blue-500 transition-all"
                     title="Edit budget"
                   >
@@ -602,7 +604,7 @@
                     </svg>
                   </button>
                   <button
-                    on:click={() => handleDelete(item.category)}
+                    onclick={() => handleDelete(item.category)}
                     class="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 transition-all"
                     title="Delete budget"
                   >

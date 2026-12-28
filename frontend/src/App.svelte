@@ -22,9 +22,9 @@
     currentPage.set(page);
   }
 
-  let modelName = '';
+  let modelName = $state('');
 
-  $: modelLabel = modelName.split('/').filter(Boolean).pop() || modelName;
+  let modelLabel = $derived(modelName.split('/').filter(Boolean).pop() || modelName);
 
   onMount(async () => {
     try {
@@ -51,7 +51,7 @@
         {#each navItems as item}
           <li>
             <button
-              on:click={() => setPage(item.id)}
+              onclick={() => setPage(item.id)}
               class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors
                 {$currentPage === item.id
                   ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400'

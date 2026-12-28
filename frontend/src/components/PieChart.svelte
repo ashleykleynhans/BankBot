@@ -1,17 +1,13 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
   import { formatCurrency } from '../lib/stores.js';
 
-  export let data = []; // Array of { category, value, count }
-  export let size = 280;
-
-  const dispatch = createEventDispatcher();
+  let { data = [], size = 280, onselect } = $props(); // data: Array of { category, value, count }
 
   // SVG center and radius
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size / 2 - 10;
-  const innerRadius = radius * 0.6; // Donut hole
+  let cx = $derived(size / 2);
+  let cy = $derived(size / 2);
+  let radius = $derived(size / 2 - 10);
+  let innerRadius = $derived(radius * 0.6); // Donut hole
 
   // Generate unique colors using HSL with golden angle distribution
   function hslToRgb(h, s, l) {
@@ -36,9 +32,9 @@
   }
 
   // Calculate total and slices
-  $: total = data.reduce((sum, d) => sum + Math.abs(d.value || 0), 0);
+  let total = $derived(data.reduce((sum, d) => sum + Math.abs(d.value || 0), 0));
 
-  $: slices = (() => {
+  let slices = $derived.by(() => {
     if (total === 0) return [];
 
     let currentAngle = -90; // Start at top
@@ -59,7 +55,7 @@
         currentAngle += angle;
         return slice;
       });
-  })();
+  });
 
   // Convert polar to cartesian coordinates
   function polarToCartesian(centerX, centerY, r, angleInDegrees) {
@@ -97,10 +93,10 @@
       .join(' ');
   }
 
-  let hoveredSlice = null;
+  let hoveredSlice = $state(null);
 
   function handleClick(category) {
-    dispatch('select', { category });
+    onselect?.(category);
   }
 </script>
 
@@ -114,12 +110,12 @@
           fill={slice.color}
           class="cursor-pointer transition-all duration-200 hover:opacity-80"
           style="transform-origin: {cx}px {cy}px; {hoveredSlice === i ? 'transform: scale(1.03);' : ''}"
-          on:mouseenter={() => hoveredSlice = i}
-          on:mouseleave={() => hoveredSlice = null}
-          on:click={() => handleClick(slice.category)}
+          onmouseenter={() => hoveredSlice = i}
+          onmouseleave={() => hoveredSlice = null}
+          onclick={() => handleClick(slice.category)}
           role="button"
           tabindex="0"
-          on:keypress={(e) => e.key === 'Enter' && handleClick(slice.category)}
+          onkeydown={(e) => e.key === 'Enter' && handleClick(slice.category)}
         >
           <title>{formatCategoryName(slice.category)}: {formatCurrency(slice.value)} ({slice.percentage}%)</title>
         </path>
@@ -154,9 +150,9 @@
     {#each slices as slice, i}
       <button
         class="w-full flex items-center gap-3 p-2 rounded-lg transition-all hover:bg-gray-100 dark:hover:bg-gray-700/50 cursor-pointer group"
-        on:click={() => handleClick(slice.category)}
-        on:mouseenter={() => hoveredSlice = i}
-        on:mouseleave={() => hoveredSlice = null}
+        onclick={() => handleClick(slice.category)}
+        onmouseenter={() => hoveredSlice = i}
+        onmouseleave={() => hoveredSlice = null}
       >
         <div
           class="w-4 h-4 rounded-sm flex-shrink-0"

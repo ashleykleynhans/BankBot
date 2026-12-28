@@ -8,15 +8,15 @@
   } from '../lib/api.js';
   import { formatCurrency, formatDate } from '../lib/stores.js';
 
-  let forecast = null;
-  let recurring = null;
-  let loading = true;
-  let error = null;
+  let forecast = $state(null);
+  let recurring = $state(null);
+  let loading = $state(true);
+  let error = $state(null);
 
-  let accounts = [];
-  let selectedAccount = 'all';
+  let accounts = $state([]);
+  let selectedAccount = $state('all');
 
-  $: activeRecurring = recurring?.items.filter((item) => item.active) ?? [];
+  let activeRecurring = $derived(recurring?.items.filter((item) => item.active) ?? []);
 
   async function loadForecast() {
     loading = true;
@@ -40,11 +40,11 @@
   }
 
   // Affordability simulator state
-  let affordAmount = '';
-  let affordTiming = '0';
-  let affordResult = null;
-  let affordChecking = false;
-  let affordError = null;
+  let affordAmount = $state('');
+  let affordTiming = $state('0');
+  let affordResult = $state(null);
+  let affordChecking = $state(false);
+  let affordError = $state(null);
 
   const TIMING_OPTIONS = [
     { value: '0', label: 'Today' },
@@ -95,23 +95,24 @@
   const PAD_X = 48;
   const PAD_Y = 20;
 
-  $: points = forecast?.points ?? [];
-  $: balances = points.map((p) => p.balance);
-  $: minBalance = Math.min(0, ...balances);
-  $: maxBalance = Math.max(1, ...balances);
-  $: yFor = (value) =>
+  let points = $derived(forecast?.points ?? []);
+  let balances = $derived(points.map((p) => p.balance));
+  let minBalance = $derived(Math.min(0, ...balances));
+  let maxBalance = $derived(Math.max(1, ...balances));
+  let yFor = $derived((value) =>
     PAD_Y +
-    ((maxBalance - value) / (maxBalance - minBalance)) * (CHART_H - 2 * PAD_Y);
-  $: xFor = (index) =>
+    ((maxBalance - value) / (maxBalance - minBalance)) * (CHART_H - 2 * PAD_Y));
+  let xFor = $derived((index) =>
     points.length > 1
       ? PAD_X + (index / (points.length - 1)) * (CHART_W - 2 * PAD_X)
-      : CHART_W / 2;
-  $: chartLine = points.map((p, i) => `${xFor(i)},${yFor(p.balance)}`).join(' ');
-  $: chartArea =
+      : CHART_W / 2);
+  let chartLine = $derived(points.map((p, i) => `${xFor(i)},${yFor(p.balance)}`).join(' '));
+  let chartArea = $derived(
     `${PAD_X},${yFor(minBalance)} ` +
     points.map((p, i) => `${xFor(i)},${yFor(p.balance)}`).join(' ') +
-    ` ${xFor(points.length - 1)},${yFor(minBalance)}`;
-  $: zeroY = yFor(0);
+    ` ${xFor(points.length - 1)},${yFor(minBalance)}`
+  );
+  let zeroY = $derived(yFor(0));
 
   function severityClass(severity) {
     switch (severity) {
@@ -134,7 +135,7 @@
       <span>Account</span>
       <select
         bind:value={selectedAccount}
-        on:change={handleAccountChange}
+        onchange={handleAccountChange}
         class="rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
         <option value="all">All accounts</option>
@@ -320,7 +321,7 @@
           {/each}
         </select>
         <button
-          on:click={runAffordCheck}
+          onclick={runAffordCheck}
           disabled={affordChecking}
           class="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium transition-colors"
         >

@@ -1,18 +1,25 @@
 <script>
-  import { createEventDispatcher } from 'svelte';
   import { formatCurrency } from '../lib/stores.js';
 
-  export let categories = [];
-
-  const dispatch = createEventDispatcher();
+  let { categories = [], onselect } = $props();
 
   // Calculate max value for scaling
-  $: maxDebit = Math.max(...categories.map((c) => c.total_debits || 0), 1);
+  let maxDebit = $derived(Math.max(...categories.map((c) => c.total_debits || 0), 1));
 
   // Sort by total debits descending
-  $: sortedCategories = [...categories]
-    .filter((c) => c.total_debits > 0)
-    .sort((a, b) => b.total_debits - a.total_debits);
+  let sortedCategories = $derived(
+    [...categories]
+      .filter((c) => c.total_debits > 0)
+      .sort((a, b) => b.total_debits - a.total_debits)
+  );
+
+  // Precompute bar percentages for rendering
+  let chartCategories = $derived(
+    sortedCategories.map((category) => ({
+      ...category,
+      percentage: ((category.total_debits / maxDebit) * 100).toFixed(0),
+    }))
+  );
 
   // Generate unique colors using HSL with golden angle distribution
   function hslToRgb(h, s, l) {
@@ -39,15 +46,14 @@
     };
   }
 
-  let categoryColorMap = new Map();
-
-  $: {
-    categoryColorMap = new Map();
+  let categoryColorMap = $derived.by(() => {
+    const map = new Map();
     const allCats = categories.map(c => c.category).filter(Boolean).sort();
     allCats.forEach((cat, index) => {
-      categoryColorMap.set(cat, generateCategoryColor(index));
+      map.set(cat, generateCategoryColor(index));
     });
-  }
+    return map;
+  });
 
   function getBarStyle(category) {
     if (!category) return { background: '#4b5563' };
@@ -65,16 +71,15 @@
   }
 
   function handleClick(category) {
-    dispatch('select', { category });
+    onselect?.(category);
   }
 </script>
 
 <div class="space-y-2">
-  {#each sortedCategories as category}
-    {@const percentage = ((category.total_debits / maxDebit) * 100).toFixed(0)}
+  {#each chartCategories as category}
     <button
       class="w-full flex items-center gap-4 p-2 -mx-2 rounded-lg transition-all hover:bg-gray-100 dark:hover:bg-gray-700/50 cursor-pointer group"
-      on:click={() => handleClick(category.category)}
+      onclick={() => handleClick(category.category)}
       title="View {formatCategoryName(category.category)} transactions"
     >
       <div class="w-32 text-sm text-gray-600 dark:text-gray-400 truncate text-left group-hover:text-gray-900 dark:group-hover:text-gray-200 transition-colors">
@@ -83,7 +88,7 @@
       <div class="flex-1 h-7 bg-gray-100 dark:bg-gray-700 rounded-lg overflow-hidden shadow-inner">
         <div
           class="h-full rounded-lg transition-all duration-300 group-hover:opacity-90"
-          style="width: {percentage}%; background: {getBarStyle(category.category).background};"
+          style="width: {category.percentage}%; background: {getBarStyle(category.category).background};"
         ></div>
       </div>
       <div class="w-28 text-sm text-right text-gray-700 dark:text-gray-300 font-medium">

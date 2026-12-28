@@ -1,13 +1,13 @@
 <script>
   import { formatCurrency, formatDate } from '../lib/stores.js';
 
-  export let message;
+  let { message } = $props();
 
-  let showTransactions = false;
+  let showTransactions = $state(false);
 
   // Filter out fee transactions from display and limit to 10
-  $: filteredTransactions = (message.transactions?.filter(tx => tx.category !== 'fees') || []).slice(0, 10);
-  $: hasTransactions = filteredTransactions.length > 0;
+  let filteredTransactions = $derived((message.transactions?.filter(tx => tx.category !== 'fees') || []).slice(0, 10));
+  let hasTransactions = $derived(filteredTransactions.length > 0);
 
   // Extract budget info for progress bar
   function extractBudgetInfo(content) {
@@ -47,7 +47,7 @@
     return null;
   }
 
-  $: budgetInfo = extractBudgetInfo(message.content);
+  let budgetInfo = $derived(extractBudgetInfo(message.content));
 
   // Generate spending chart data from transactions (grouped by month)
   function getSpendingChartData(transactions) {
@@ -78,7 +78,7 @@
     return { months, maxAmount };
   }
 
-  $: spendingChart = getSpendingChartData(message.transactions);
+  let spendingChart = $derived(getSpendingChartData(message.transactions));
 
   // Format message content with colors for budget info
   function formatContent(content) {
@@ -239,7 +239,7 @@
     return formatted;
   }
 
-  $: formattedContent = formatContent(message.content);
+  let formattedContent = $derived(formatContent(message.content));
 </script>
 
 <div class="flex {message.role === 'user' ? 'justify-end' : 'justify-start'} mb-4">
@@ -305,7 +305,7 @@
     {#if hasTransactions}
       <button
         class="mt-2 text-sm text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-        on:click={() => (showTransactions = !showTransactions)}
+        onclick={() => (showTransactions = !showTransactions)}
       >
         <svg
           class="w-4 h-4 transition-transform {showTransactions ? 'rotate-90' : ''}"
