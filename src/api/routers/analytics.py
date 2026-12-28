@@ -1,5 +1,8 @@
 """REST endpoints for analytics."""
 
+import calendar
+import re
+
 from fastapi import APIRouter, HTTPException, Request
 
 from ..models import (
@@ -10,6 +13,10 @@ from ..models import (
 )
 
 router = APIRouter()
+
+# Internal money movements are not spending or income.
+EXCLUDED_CATEGORIES = {"transfer", "savings"}
+MONTH_STATEMENT_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
 
 @router.get("/statements", response_model=StatementListResponse)
@@ -61,8 +68,22 @@ async def get_analytics_by_statement(
 
 def _get_analytics_for_statement(db, statement_number: str, statement_date: str | None) -> AnalyticsResponse:
     """Helper to build analytics response for a statement."""
-    # Get category summary for this statement
-    summary = db.get_category_summary_for_statement(statement_number)
+    if MONTH_STATEMENT_RE.fullmatch(statement_number):
+        # Investec API imports use YYYY-MM as the statement number and can
+        # span multiple imports, so aggregate the calendar month itself.
+        year, month = map(int, statement_number.split("-"))
+        last_day = calendar.monthrange(year, month)[1]
+        summary = db.get_category_summary(
+            f"{statement_number}-01",
+            f"{statement_number}-{last_day:02d}",
+        )
+    else:
+        summary = db.get_category_summary_for_statement(statement_number)
+
+    summary = [
+        item for item in summary
+        if item.get("category") not in EXCLUDED_CATEGORIES
+    ]
 
     # Calculate totals
     total_debits = sum(abs(s.get("total_debits", 0) or 0) for s in summary)

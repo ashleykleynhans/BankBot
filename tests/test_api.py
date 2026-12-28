@@ -1221,6 +1221,31 @@ class TestAnalyticsEndpoints:
         assert data["transaction_count"] == 15
         assert len(data["categories"]) == 2
 
+    def test_get_latest_analytics_scopes_month_and_excludes_internal_movements(
+        self, client, mock_db, mock_config
+    ):
+        """Test monthly Investec statements use transaction dates and skip transfers."""
+        mock_db.get_latest_statement.return_value = {
+            "id": 1, "statement_number": "2026-12", "statement_date": "2026-12-29"
+        }
+        mock_db.get_category_summary.return_value = [
+            {"category": "transfer", "count": 10, "total_debits": 50000.0, "total_credits": 50000.0},
+            {"category": "savings", "count": 1, "total_debits": 300.0, "total_credits": 0.0},
+            {"category": "home_loan", "count": 1, "total_debits": 22000.0, "total_credits": 0.0},
+            {"category": "salary", "count": 1, "total_debits": 0.0, "total_credits": 85000.0},
+        ]
+
+        response = client.get("/api/v1/analytics/latest")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total_debits"] == 22000.0
+        assert data["total_credits"] == 85000.0
+        assert data["transaction_count"] == 2
+        assert [c["category"] for c in data["categories"]] == ["home_loan", "salary"]
+        mock_db.get_category_summary.assert_called_once_with("2026-12-01", "2026-12-31")
+        mock_db.get_category_summary_for_statement.assert_not_called()
+
     def test_get_latest_analytics_no_statements(self, client, mock_db, mock_config):
         """Test getting analytics when no statements exist."""
         mock_db.get_latest_statement.return_value = None

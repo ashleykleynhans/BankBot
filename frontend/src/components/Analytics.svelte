@@ -12,9 +12,15 @@
 
   onMount(async () => {
     try {
-      // Load statements for dropdown
+      // Load statements for dropdown, deduplicating incremental Investec imports
       const statementsData = await getStatements();
-      statements = statementsData.statements || [];
+      const seenStatementNumbers = new Set();
+      statements = (statementsData.statements || []).filter((stmt) => {
+        if (!stmt.statement_number) return true;
+        if (seenStatementNumbers.has(stmt.statement_number)) return false;
+        seenStatementNumbers.add(stmt.statement_number);
+        return true;
+      });
 
       // Load analytics for latest statement
       analytics = await getLatestAnalytics();
