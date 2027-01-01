@@ -9,7 +9,17 @@ on:
     paths-ignore: ["**/*.md"]
 
 jobs:
+  verify-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
   test:
+    needs: verify-lockfile
     runs-on: ubuntu-latest
     env:
       # Keep CI on the same 3-day package cooldown as local development.
